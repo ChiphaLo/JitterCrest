@@ -1,5 +1,5 @@
 #include "speedtest/limits.hpp"
-#include "speedtest/detail/byte_budget.hpp"
+#include "speedtest/byte_budget.hpp"
 #include <iostream>
 #include <thread>
 namespace {
