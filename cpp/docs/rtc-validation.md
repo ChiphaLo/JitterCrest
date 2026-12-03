@@ -50,7 +50,21 @@ verifies that later probes on the same path arrive but the missing sequences do
 not reappear after a further three-second observation. This is an actual
 loss/zero-retry check, not merely inspecting a data-channel configuration getter.
 The NAT fixture checks advertised public IPv4 candidates without applying that
-answer, so it never sends ICE traffic to the public fixture address.
+answer, so it never sends ICE traffic to the public fixture address. CI also
+runs a browser-free HTTP/SDP regression against both C++ build variants:
+
+```sh
+python3 cpp/tests/rtc_mapping_contract.py build/cpp/speedtest-cpp
+```
+
+With or without an advertised mapping, the regression checks that the answer
+contains an IPv4 UDP candidate and that its announced port is actually bound
+on loopback. Loopback test mode intentionally bypasses host interface discovery,
+which can fail under sandboxing or find no suitable interface on a loopback-only
+host. Production mapping still requires an eligible interface; its logs
+distinguish an interface lookup error from the absence of an eligible IPv4.
+This checks signaling and local binding, not public NAT forwarding or firewall
+reachability.
 
 The expanded 22-case wire suite passed against Rust/C++ in Debug, Release,
 native-instrumented ASan/UBSan and TSan profiles, including real Restart/RTT

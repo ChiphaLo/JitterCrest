@@ -32,6 +32,8 @@ jobs:
           -DSPEEDTEST_WEB_UI=${{ matrix.web_ui }}
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+      - name: WebRTC mapped answer regression (loopback only)
+        run: python3 cpp/tests/rtc_mapping_contract.py build/cpp/speedtest-cpp
       - name: Python tooling regression tests
         run: |
           python3 cpp/tests/test_quickstart.py

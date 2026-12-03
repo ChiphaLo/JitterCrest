@@ -70,8 +70,10 @@ struct IfDelete {
 };
 std::string mapping_interface(const std::string &public_ip) {
     ifaddrs *raw = nullptr;
-    if (getifaddrs(&raw) != 0)
+    if (getifaddrs(&raw) != 0) {
+        log_event("rtc_mapping_interface_enumeration_failed");
         throw std::runtime_error("interface enumeration failed");
+    }
     const std::unique_ptr<ifaddrs, IfDelete> interfaces(raw);
     std::string fallback;
     for (auto *item = interfaces.get(); item; item = item->ifa_next) {
@@ -99,8 +101,10 @@ std::string mapping_interface(const std::string &public_ip) {
         if (fallback.empty())
             fallback = ip;
     }
-    if (fallback.empty())
+    if (fallback.empty()) {
+        log_event("rtc_mapping_no_eligible_ipv4_interface");
         throw std::runtime_error("no eligible mapped IPv4 interface");
+    }
     return fallback;
 }
 std::string advertised_sdp(std::string sdp, const Config &cfg) {
@@ -419,10 +423,12 @@ awaitable<Json> RtcService::Impl::offer(std::string ip, std::string attempt, std
             // is 64 KiB. Reassembly limits cover multiple control messages,
             // not one native SCTP message or its negotiated receive capacity.
             native.maxMessageSize = 65536;
-            if (owner->cfg.rtc_udp4)
-                native.bindAddress = mapping_interface(*owner->cfg.rtc_udp4);
-            else if (owner->cfg.rtc_local_test)
+            // The loopback-only test mode controls the real socket binding.
+            // Its optional public IPv4 is used only when serializing the answer.
+            if (owner->cfg.rtc_local_test)
                 native.bindAddress = "127.0.0.1";
+            else if (owner->cfg.rtc_udp4)
+                native.bindAddress = mapping_interface(*owner->cfg.rtc_udp4);
             connection = std::make_shared<rtc::PeerConnection>(native);
             const auto weak = std::weak_ptr(peer);
             const auto executor = owner->strand;
