@@ -1,3 +1,4 @@
+#include <span>
 #include "speedtest/edge.hpp"
 #include "speedtest/limits.hpp"
 #include <algorithm>
@@ -50,6 +51,10 @@ constexpr auto stall_limit = std::chrono::seconds(20);
 // Each stream holds one local listener connection.
 constexpr std::size_t connections_per_client = 16;
 constexpr std::size_t streams_per_client = 64;
+// Keep unread request data in bounded slabs instead of doubling one large
+// contiguous allocation. Batch several slabs into a single backend write.
+constexpr std::size_t upload_block_bytes = std::size_t{64} << 10;
+constexpr std::size_t upload_batch_blocks = 8;
 constexpr std::size_t backend_read_bytes = std::size_t{256} << 10;
 constexpr std::size_t write_batch_bytes = std::size_t{1} << 20;
 constexpr std::size_t socket_read_bytes = std::size_t{256} << 10;
@@ -138,7 +143,7 @@ struct Stream {
     bool length_known{}, started{};
     // Request bytes are acknowledged to the client (consumed) only after the
     // local listener accepted them, so memory is bounded by the HTTP/2 window.
-    std::string upload;
+    std::deque<std::string> upload;
     std::size_t unconsumed{};
     bool upload_done{}, discard_upload{};
     std::deque<std::string> download;
@@ -550,9 +555,30 @@ struct Connection : std::enable_shared_from_this<Connection> {
             nghttp2_session_consume(session, id, size);
             return 0;
         }
-        stream->upload.append(reinterpret_cast<const char *>(bytes), size);
+        if (size == 0)
+            return 0;
+        const bool wake_writer = stream->upload.empty();
+        const auto *input = reinterpret_cast<const char *>(bytes);
+        for (std::size_t remaining = size; remaining;) {
+            if (stream->upload.empty() || stream->upload.back().size() == upload_block_bytes)
+                stream->upload.emplace_back();
+            auto &tail = stream->upload.back();
+            const auto count = std::min(remaining, upload_block_bytes - tail.size());
+            // Never grow beyond a slab; repeated small appends otherwise let
+            // std::string's geometric growth overshoot the slab size.
+            if (tail.capacity() < tail.size() + count) {
+                if (tail.empty() && count < 4096)
+                    tail.reserve(count);
+                else if (tail.capacity() <= upload_block_bytes / 2)
+                    tail.reserve(upload_block_bytes);
+            }
+            tail.append(input, count);
+            input += count;
+            remaining -= count;
+        }
         stream->unconsumed += size;
-        stream->upload_ready.cancel();
+        if (wake_writer)
+            stream->upload_ready.cancel();
         return 0;
     }
     static int on_close(nghttp2_session *session, std::int32_t id, std::uint32_t, void *data) {
@@ -685,24 +711,32 @@ struct Connection : std::enable_shared_from_this<Connection> {
                                    asio::redirect_error(use_awaitable, error));
         while (!error && !stream->closed && !closing && !stream->discard_upload) {
             if (!stream->upload.empty()) {
-                std::string data;
-                data.swap(stream->upload);
+                std::array<std::string, upload_batch_blocks> blocks;
+                std::array<asio::const_buffer, upload_batch_blocks + 2> buffers;
+                std::size_t count = 0, bytes = 0, index = chunked ? 1 : 0;
+                while (count < blocks.size() && !stream->upload.empty()) {
+                    auto &block = blocks[count++];
+                    block.swap(stream->upload.front());
+                    stream->upload.pop_front();
+                    bytes += block.size();
+                    buffers[index++] = asio::buffer(block);
+                }
+                std::array<char, 20> header;
                 if (chunked) {
-                    std::array<char, 20> size{};
-                    const auto [end, ignored] =
-                        std::to_chars(size.data(), size.data() + size.size(), data.size(), 16);
+                    auto [end, ignored] =
+                        std::to_chars(header.data(), header.data() + header.size() - 2, bytes, 16);
                     static_cast<void>(ignored);
-                    std::string prefix(size.data(), end);
-                    prefix += "\r\n";
-                    const std::array<asio::const_buffer, 3> buffers{
-                        asio::buffer(prefix), asio::buffer(data), asio::buffer("\r\n", 2)};
-                    co_await asio::async_write(stream->backend, buffers,
-                                               asio::redirect_error(use_awaitable, error));
-                } else
-                    co_await asio::async_write(stream->backend, asio::buffer(data),
-                                               asio::redirect_error(use_awaitable, error));
+                    *end++ = '\r';
+                    *end++ = '\n';
+                    buffers[0] = asio::buffer(header.data(), static_cast<std::size_t>(end - header.data()));
+                    buffers[index++] = asio::buffer("\r\n", 2);
+                }
+                // Own each slab and header until the composed write completes.
+                co_await asio::async_write(
+                    stream->backend, std::span(buffers.data(), index),
+                    asio::redirect_error(use_awaitable, error));
                 if (!stream->closed && !closing)
-                    consume(*stream, data.size());
+                    consume(*stream, bytes);
                 continue;
             }
             if (stream->upload_done) {

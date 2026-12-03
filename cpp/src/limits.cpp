@@ -1,4 +1,5 @@
 #include "speedtest/limits.hpp"
+#include "speedtest/detail/byte_budget.hpp"
 #include <algorithm>
 #include <boost/asio/ip/address.hpp>
 #include <limits>
@@ -53,40 +54,19 @@ bool RateTable::check(std::string_view ip, RateOptions o, Clock::time_point now)
     return window.count <= o.maximum;
 }
 namespace {
-struct Budget {
-    struct Credit {
-        std::uint64_t at, bytes;
-    };
-    std::deque<std::pair<std::uint64_t, std::uint64_t>> entries;
-    std::uint64_t total{};
-    void prune(std::uint64_t cutoff) {
-        for (auto it = entries.begin(); it != entries.end();) {
-            if (it->first <= cutoff) {
-                total -= it->second;
-                it = entries.erase(it);
-            } else
-                ++it;
-        }
-    }
-    std::uint64_t add(Credit credit) {
-        const auto [now, bytes] = credit;
-        const auto bucket = now / 1000 * 1000;
-        auto it = std::find_if(entries.begin(), entries.end(),
-                               [bucket](const auto &e) { return e.first == bucket; });
-        if (it == entries.end())
-            entries.emplace_back(bucket, bytes);
-        else
-            it->second += bytes;
-        total += bytes;
-        return bucket;
+struct BudgetHash {
+    using is_transparent = void;
+    std::size_t operator()(std::string_view key) const noexcept {
+        return std::hash<std::string_view>{}(key);
     }
 };
 struct BudgetTable {
-    std::unordered_map<std::string, Budget> entries;
+    using Map = std::unordered_map<std::string, detail::ByteBudget, BudgetHash, std::equal_to<>>;
+    Map entries;
     std::deque<std::string> order;
-    void remove(const std::string &key) {
-        entries.erase(key);
-        std::erase(order, key);
+    void remove(Map::iterator entry) {
+        std::erase(order, entry->first);
+        entries.erase(entry);
     }
 };
 } // namespace
@@ -103,7 +83,7 @@ struct LimitState {
     BudgetTable download, upload;
     std::unordered_map<std::string, std::size_t> active;
     std::size_t global{};
-    std::optional<std::uint64_t> reserve(const std::string &ip, std::uint64_t bytes,
+    std::optional<std::uint64_t> reserve(std::string_view ip, std::uint64_t bytes,
                                          Direction direction) {
         auto &table = direction == Direction::download ? download : upload;
         const auto maximum = direction == Direction::download ? download_max : upload_max;
@@ -113,19 +93,20 @@ struct LimitState {
             it->second.prune(cutoff);
             if (bytes > maximum - it->second.total) {
                 if (it->second.total == 0)
-                    table.remove(ip);
+                    table.remove(it);
                 return std::nullopt;
             }
         } else if (bytes > maximum)
             return std::nullopt;
-        if (!table.entries.contains(ip)) {
+        if (it == table.entries.end()) {
             if (table.entries.size() >= map_max && !table.order.empty()) {
                 table.entries.erase(table.order.front());
                 table.order.pop_front();
             }
-            table.order.push_back(ip);
+            table.order.emplace_back(ip);
+            it = table.entries.try_emplace(table.order.back()).first;
         }
-        return table.entries[ip].add({.at = now, .bytes = bytes});
+        return it->second.add(now, bytes);
     }
 };
 std::string_view active_error(ActiveError e) {
@@ -154,12 +135,12 @@ std::variant<ActiveLease, ActiveError> Limits::active(std::string_view ip) {
 }
 bool Limits::consume(std::string_view ip, std::uint64_t bytes, Direction direction) {
     const std::lock_guard guard(state_->mutex);
-    return state_->reserve(std::string(ip), bytes, direction).has_value();
+    return state_->reserve(ip, bytes, direction).has_value();
 }
 std::optional<DownloadReservation> Limits::reserve_download(std::string_view ip,
                                                             std::uint64_t bytes) {
     const std::lock_guard guard(state_->mutex);
-    auto bucket = state_->reserve(std::string(ip), bytes, Direction::download);
+    auto bucket = state_->reserve(ip, bytes, Direction::download);
     if (!bucket)
         return std::nullopt;
     return DownloadReservation(state_, std::string(ip), {.bucket = bucket.value(), .bytes = bytes});
@@ -215,22 +196,15 @@ DownloadReservation::~DownloadReservation() {
 void DownloadReservation::refund() {
     if (!state_)
         return;
-    {
+    if (remaining_ != 0) {
         const std::lock_guard guard(state_->mutex);
         const auto now = wall_time_ms(), cutoff = now > state_->window ? now - state_->window : 0;
-        auto it = state_->download.entries.find(ip_);
-        if (remaining_ && bucket_ > cutoff && it != state_->download.entries.end()) {
-            auto &b = it->second;
-            auto entry = std::find_if(b.entries.begin(), b.entries.end(),
-                                      [this](const auto &e) { return e.first == bucket_; });
-            if (entry != b.entries.end()) {
-                const auto n = std::min({remaining_, b.total, entry->second});
-                b.total -= n;
-                entry->second -= n;
-                if (entry->second == 0)
-                    b.entries.erase(entry);
-                if (b.total == 0)
-                    state_->download.remove(ip_);
+        if (bucket_ > cutoff) {
+            auto it = state_->download.entries.find(ip_);
+            if (it != state_->download.entries.end()) {
+                auto &budget = it->second;
+                if (budget.refund(bucket_, remaining_) && budget.total == 0)
+                    state_->download.remove(it);
             }
         }
     }

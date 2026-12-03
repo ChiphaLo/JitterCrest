@@ -1015,20 +1015,23 @@ awaitable<void> Session::upload(bool streaming) {
             }
             if (receipt)
                 receipt->received(n);
-            const auto now = Clock::now();
-            if (!first)
-                first = now;
             bytes += n;
             if (bytes > maximum) {
                 error_response =
                     failure(413, streaming ? "upload stream too large" : "upload too large", true);
                 break;
             }
-            if (now - *first >= Millis(warmup)) {
-                if (!measured_start)
+            // Fixed uploads only report request elapsed time. For streams, once
+            // warm-up ends, all later reads belong to the measured interval.
+            if (streaming && !measured_start) {
+                const auto now = Clock::now();
+                if (!first)
+                    first = now;
+                if (now - *first >= Millis(warmup))
                     measured_start = now;
-                measured += n;
             }
+            if (measured_start)
+                measured += n;
         }
     } catch (const boost::system::system_error &) {
         error_response =

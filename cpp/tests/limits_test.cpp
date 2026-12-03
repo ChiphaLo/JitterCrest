@@ -1,4 +1,5 @@
 #include "speedtest/limits.hpp"
+#include "speedtest/detail/byte_budget.hpp"
 #include <iostream>
 #include <thread>
 namespace {
@@ -40,6 +41,27 @@ int main() {
     require(!limits.consume("one", 1, Direction::download));
     require(limits.consume("one", 80, Direction::upload));
     require(!limits.consume("one", 1, Direction::upload));
+    // Out-of-order wall-clock buckets must still expire, merge and refund by bucket.
+    detail::ByteBudget credits;
+    require(credits.add(5001, 25) == 5000);
+    require(credits.add(7500, 100) == 7000);
+    require(credits.add(6200, 12) == 6000);
+    require(credits.add(6800, 8) == 6000);
+    require(credits.add(7999, 1) == 7000);
+    require(credits.total == 146);
+    credits.prune(5999);
+    require(credits.total == 121 && credits.entries.size() == 2);
+    require(!credits.refund(5000, 25));
+    require(credits.refund(7000, 17) && credits.total == 104);
+    credits.prune(6000);
+    require(credits.total == 84);
+    require(credits.refund(7000, 100) && credits.entries.empty() && credits.total == 0);
+    {
+        auto r = limits.reserve_download("completed", 100);
+        require(r.has_value());
+        r->produced(100);
+    }
+    require(!limits.consume("completed", 1, Direction::download));
     RateTable rate;
     const auto now = Clock::now();
     const RateOptions standard{.maximum = 1, .map_maximum = 2};

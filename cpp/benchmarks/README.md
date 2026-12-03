@@ -4,6 +4,14 @@ These tools compare two server builds. The second endpoint in the Rust/C++
 examples is an explicitly built archived Rust binary from `archive/rust/`; neither the
 benchmarks nor the archived build are part of CTest, CI or deployment.
 
+## Current C++ build A/B (CPU, RSS and browser rendering)
+
+Use [resource_ab.py](resource_ab.py) for fixed-size loopback HTTP/1.1 and
+TLS/HTTP/2 transfers, or add `--chromium /path/to/chromium-headless-shell`
+to replay the same samples through each build's served browser chart. Neither
+mode needs a public measurement node. See the [comparison and reproduction
+commands](../../docs/performance-resource-ab.zh-CN.md).
+
 ## Real-network client
 
 `network_benchmark.py` is a bounded Python standard-library HTTPS load client

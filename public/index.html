@@ -2311,7 +2311,7 @@
         Object.assign(chart, {result:null,reference:null,referenceBytes:0,referenceMs:0,
           durationMs:0,peak:0,active:false,dirty:true,display:0,referenceDisplay:0});
         if (chart.view) {
-          const v=chart.view;v.path=null;v.ctx.clearRect(0,0,v.width,v.height);
+          const v=chart.view;v.path=null;v.lastCursorX=null;v.ctx.clearRect(0,0,v.width,v.height);
           v.svg.dataset.sampleCount="0";
           if (v.line) {v.line.setAttribute("visibility","hidden");delete v.line.dataset.resultMbps;v.label.textContent="";}
         }
@@ -2356,7 +2356,7 @@
       const chartMs = Number.isFinite(result.chartDurationMs) ? result.chartDurationMs : result.ms;
       if (Number.isFinite(chartMs)) chart.durationMs = Math.max(chart.durationMs, chartMs);
       chart.dirty = true;
-      drawSpeedCharts();
+      scheduleSpeedCharts();
     }
     // A bounded, monotone cubic Hermite display path: no negative or overshooting
     // speed extrema. Raw measured points remain unchanged for diagnostics/results.
@@ -2402,9 +2402,11 @@
       }
       const v=chart.view;
       if (chart.resize) {
-        v.width=Math.max(260,Math.round(container.clientWidth||480));v.height=220;
+        v.cssWidth=container.clientWidth||480;
+        v.width=Math.max(260,v.cssWidth);v.height=220;
         v.color=getComputedStyle(v.canvas).color;
         const dpr=Math.min(2,window.devicePixelRatio||1);
+        v.dpr=dpr;
         v.canvas.width=Math.round(v.width*dpr);v.canvas.height=Math.round(v.height*dpr);
         v.ctx.setTransform(dpr,0,0,dpr,0,0);
         chart.resize=false;chart.dirty=true;
@@ -2424,12 +2426,17 @@
         if (!v) continue;
         const begin=performance.now(),width=v.width,height=v.height,left=52,right=12,top=28,bottom=42;
         const pw=width-left-right,ph=height-top-bottom;
-        const seconds=Math.max(chart.rangeMs/1000,Math.ceil(Math.max(0,chart.durationMs-150)/2000)*2);
-        const peak=Math.max(1,chart.peak,chart.reference||0)*1.15;
-        const magnitude=10**Math.floor(Math.log10(peak));
-        const maximum=Math.ceil(peak/magnitude*2)/2*magnitude;
-        const x=ms=>left+ms/(seconds*1000)*pw,y=value=>top+ph*(1-value/maximum);
-        const key=width+":"+seconds+":"+maximum;
+        if (chart.dirty) {
+          const seconds=Math.max(chart.rangeMs/1000,Math.ceil(Math.max(0,chart.durationMs-150)/2000)*2);
+          const peak=Math.max(1,chart.peak,chart.reference||0)*1.15;
+          const magnitude=10**Math.floor(Math.log10(peak));
+          const maximum=Math.ceil(peak/magnitude*2)/2*magnitude;
+          const key=width+":"+seconds+":"+maximum;
+          if (v.key!==key) {
+            v.axes={key,seconds,maximum,x:ms=>left+ms/(seconds*1000)*pw,y:value=>top+ph*(1-value/maximum)};
+          }
+        }
+        const {key,seconds,maximum,x,y}=v.axes;
         if (v.key!==key) {
           const tick=value=>Number(value.toPrecision(3)).toString();
           const parts=['<title>'+kind+' speed over time</title><desc>Time (s), speed in Mbps. Smoothed 0.5 s display from raw 100 ms samples; the live dashed estimate is provisional until final accounting.</desc>'];
@@ -2452,7 +2459,8 @@
           v.key=key;v.axisBuilds++;chart.dirty=true;
         }
         if (chart.dirty) {
-          const curve=speedCurve(chart.points,x,y);v.path=curve.path;v.slopes=curve.slopes;
+          const curve=speedCurve(chart.points,x,y);
+          v.path=curve.path;v.slopes=curve.slopes;
           v.svg.dataset.sampleCount=String(chart.points.length);
           v.svg.dataset.renderCount=String(v.frames);
           v.svg.dataset.smoothing="monotone-cubic-500ms";
@@ -2464,26 +2472,40 @@
           if (chart.active) {
             chart.display+=(last.display-chart.display)*alpha;
             chart.referenceDisplay+=((chart.reference||0)-chart.referenceDisplay)*alpha;
-            // Numeric glyph layout is capped at 30 Hz; the curve stays at 60 Hz.
+            // Match the original numeric label cadence independently of the curve.
             if (now-(v.numberAt||0)>=1000/30-1) {
-              const text=chart.display.toFixed(2);
-              if ($(kind).textContent!==text) $(kind).textContent=text;
+              const text=chart.display.toFixed(2), number=$(kind);
+              if (number.textContent!==text) number.textContent=text;
               v.numberAt=now;
             }
           }
           const at=chart.active ? Math.min(last.atMs,last.atMs+(now-chart.receivedAt)-100) : last.atMs;
-          const cursor=Math.max(chart.points[0].atMs,at),ctx=v.ctx;
-          ctx.clearRect(0,0,width,height);ctx.save();
-          ctx.beginPath();ctx.rect(left,top,Math.max(0,x(cursor)-left+1),ph);ctx.clip();
-          ctx.strokeStyle=v.color;ctx.lineWidth=2.25;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke(v.path);ctx.restore();
-          const endpoint=speedCurveValue(chart.points,v.slopes,cursor);
-          ctx.fillStyle=v.color;ctx.beginPath();ctx.arc(x(cursor),y(endpoint),3,0,Math.PI*2);ctx.fill();
+          const cursor=Math.max(chart.points[0].atMs,at);
+          const cx=x(cursor),ctx=v.ctx,previous=v.lastCursorX;
+          if (chart.dirty || previous!==cx) {
+            // The curve is unchanged between samples. Repaint only the strip
+            // swept by the cursor, including its dot and antialiasing margin.
+            // Align the strip to device pixels to avoid seams in the old curve.
+            const full=chart.dirty || previous==null;
+            const start=full ? 0 : Math.max(0,Math.floor((Math.min(previous,cx)-5)*v.dpr)/v.dpr);
+            const end=full ? width : Math.min(width,Math.ceil((Math.max(previous,cx)+5)*v.dpr)/v.dpr);
+            const clipLeft=Math.max(left,start);
+            ctx.clearRect(start,0,end-start,height);ctx.save();
+            ctx.beginPath();ctx.rect(clipLeft,top,Math.max(0,cx+1-clipLeft),ph);ctx.clip();
+            ctx.strokeStyle=v.color;ctx.lineWidth=2.25;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke(v.path);ctx.restore();
+            const cy=y(speedCurveValue(chart.points,v.slopes,cursor));
+            ctx.fillStyle=v.color;ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+            v.lastCursorX=cx;
+          }
           if (chart.active && (now-chart.receivedAt<220 || Math.abs(last.display-chart.display)>0.02
             || Math.abs((chart.reference||0)-chart.referenceDisplay)>0.02)) animate=true;
-        } else v.ctx.clearRect(0,0,width,height);
+        } else if (chart.dirty) {
+          v.ctx.clearRect(0,0,width,height);
+          v.lastCursorX=null;
+        }
         if (chart.reference!==null) {
           const position=y(chart.referenceDisplay);
-          v.line.setAttribute("visibility","visible");
+          if (v.line.getAttribute("visibility")!=="visible") v.line.setAttribute("visibility","visible");
           const transform="translateY("+position.toFixed(3)+"px)";
           if (v.referenceGroup.style.transform!==transform) v.referenceGroup.style.transform=transform;
           const referenceText=String(chart.reference),provisional=chart.result===null ? "true" : "false";
@@ -2491,7 +2513,7 @@
           if (v.line.dataset.provisional!==provisional) v.line.dataset.provisional=provisional;
           const text=(chart.result===null ? "~ " : "")+chart.reference.toFixed(2)+" Mbps";
           if (v.label.textContent!==text) v.label.textContent=text;
-        } else {
+        } else if (v.line.getAttribute("visibility")!=="hidden") {
           v.line.setAttribute("visibility","hidden");delete v.line.dataset.resultMbps;v.label.textContent="";
         }
         chart.dirty=false;v.frames++;
@@ -4862,7 +4884,16 @@
     drawLatencyPlot([], []);
     drawSpeedCharts();
     if (typeof ResizeObserver !== "undefined") {
-      const speedChartObserver = new ResizeObserver(scheduleSpeedCharts);
+      const speedChartObserver = new ResizeObserver(entries => {
+        for (const {target} of entries) {
+          const chart=speedCharts[target.id==="downloadSpeedChart" ? "download" : "upload"];
+          if (!chart.view || chart.view.cssWidth!==(target.clientWidth||480)) {
+            chart.resize=true;
+            chart.dirty=true;
+            scheduleSpeedCharts();
+          }
+        }
+      });
       for (const kind of ["download", "upload"]) speedChartObserver.observe($(kind + "SpeedChart"));
     }
 
