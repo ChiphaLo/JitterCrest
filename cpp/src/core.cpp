@@ -43,6 +43,26 @@ std::uint64_t saturating_integer(double value) {
         return std::numeric_limits<std::uint64_t>::max();
     return static_cast<std::uint64_t>(value);
 }
+bool percentile_less(double a, double b) {
+    return a < b || (a == 0 && b == 0 && std::signbit(a) && !std::signbit(b));
+}
+std::vector<double> finite_values(std::span<const double> values) {
+    std::vector<double> finite;
+    finite.reserve(values.size());
+    for (const double value : values)
+        if (std::isfinite(value))
+            finite.push_back(value);
+    return finite;
+}
+std::size_t percentile_index(std::size_t count, double p) {
+    const auto index = saturating_integer(std::floor(static_cast<double>(count - 1) * p));
+    return std::min<std::uint64_t>(index, count - 1);
+}
+std::optional<double> sorted_percentile(std::span<const double> sorted, double p) {
+    if (sorted.empty())
+        return std::nullopt;
+    return sorted[percentile_index(sorted.size(), p)];
+}
 Json nullable(std::optional<double> value) {
     return value ? Json(*value) : Json(nullptr);
 }
@@ -113,18 +133,13 @@ std::uint32_t hash_string32(std::string_view text) {
     return hash;
 }
 std::optional<double> percentile(std::span<const double> values, double p) {
-    std::vector<double> finite;
-    finite.reserve(values.size());
-    for (const auto value : values)
-        if (std::isfinite(value))
-            finite.push_back(value);
+    auto finite = finite_values(values);
     if (finite.empty())
         return std::nullopt;
-    std::sort(finite.begin(), finite.end(), [](double a, double b) {
-        return a < b || (a == 0 && b == 0 && std::signbit(a) && !std::signbit(b));
-    });
-    const auto index = saturating_integer(std::floor(static_cast<double>(finite.size() - 1) * p));
-    return finite[std::min<std::uint64_t>(index, finite.size() - 1)];
+    const auto index = static_cast<std::ptrdiff_t>(percentile_index(finite.size(), p));
+    const auto at = finite.begin() + index;
+    std::nth_element(finite.begin(), at, finite.end(), percentile_less);
+    return *at;
 }
 std::uint64_t required_sample_count(std::uint64_t planned, double density) {
     return saturating_integer(std::ceil(static_cast<double>(planned) * density));
@@ -134,7 +149,11 @@ bool Accounting::valid() const {
            scheduled + skipped == planned && actual_sent <= scheduled;
 }
 Json pacing(std::span<const double> times, double target) {
+    if (times.size() < 2)
+        return nullptr;
     std::vector<double> intervals, drifts;
+    intervals.reserve(times.size() - 1);
+    drifts.reserve(times.size() - 1);
     for (std::size_t i = 1; i < times.size(); ++i) {
         const double value = times[i] - times[i - 1];
         if (std::isfinite(value) && value >= 0) {
@@ -146,11 +165,12 @@ Json pacing(std::span<const double> times, double target) {
         return nullptr;
     const auto bad = std::count_if(drifts.begin(), drifts.end(),
                                    [target](double d) { return d > std::max(target * 2, 20.0); });
+    std::sort(intervals.begin(), intervals.end(), percentile_less);
     return Json{{"targetMs", target},
                 {"samples", intervals.size()},
-                {"p50Interval", nullable(percentile(intervals, .5))},
-                {"p95Interval", nullable(percentile(intervals, .95))},
-                {"p99Interval", nullable(percentile(intervals, .99))},
+                {"p50Interval", nullable(sorted_percentile(intervals, .5))},
+                {"p95Interval", nullable(sorted_percentile(intervals, .95))},
+                {"p99Interval", nullable(sorted_percentile(intervals, .99))},
                 {"p95Drift", nullable(percentile(drifts, .95))},
                 {"maxDrift", *std::max_element(drifts.begin(), drifts.end())},
                 {"badCount", bad},
@@ -159,13 +179,15 @@ Json pacing(std::span<const double> times, double target) {
 Json executor_delay(std::span<const double> delays) {
     if (delays.empty())
         return nullptr;
+    auto ordered = finite_values(delays);
+    std::sort(ordered.begin(), ordered.end(), percentile_less);
     return Json{{"minMs", *std::min_element(delays.begin(), delays.end())},
                 {"meanMs", std::accumulate(delays.begin(), delays.end(), 0.0) /
                                static_cast<double>(delays.size())},
                 {"maxMs", *std::max_element(delays.begin(), delays.end())},
-                {"p50Ms", nullable(percentile(delays, .5))},
-                {"p95Ms", nullable(percentile(delays, .95))},
-                {"p99Ms", nullable(percentile(delays, .99))}};
+                {"p50Ms", nullable(sorted_percentile(ordered, .5))},
+                {"p95Ms", nullable(sorted_percentile(ordered, .95))},
+                {"p99Ms", nullable(sorted_percentile(ordered, .99))}};
 }
 std::string random_hex(std::size_t bytes) {
     if (bytes > 1024)

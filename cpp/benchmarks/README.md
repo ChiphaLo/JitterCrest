@@ -12,6 +12,13 @@ to replay the same samples through each build's served browser chart. Neither
 mode needs a public measurement node. See the [comparison and reproduction
 commands](../../docs/performance-resource-ab.zh-CN.md).
 
+## RTC statistics CPU costs
+
+Use [rtt_stats_ab.py](rtt_stats_ab.py) with two served browser builds and
+[rtc_native_ab.py](rtc_native_ab.py) with two C++ benchmark executables.
+The workloads compare identical samples and verify matching outputs. See
+the [RTC comparison, scope and commands](../../docs/performance-rtc-statistics.zh-CN.md).
+
 ## Real-network client
 
 `network_benchmark.py` is a bounded Python standard-library HTTPS load client

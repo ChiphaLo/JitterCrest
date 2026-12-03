@@ -123,6 +123,21 @@ void self_test() {
     require(hash_string32("") == 0x811c9dc5U && hash_string32("a") == 0xe40c292cU, "UTF16 hash");
     const std::vector<double> values = {std::numeric_limits<double>::quiet_NaN(), 4, 1, 3, 2};
     require(percentile(values, .95) == 3 && !percentile({}, .5), "percentiles");
+    const std::array zeroes{0.0, -0.0, std::numeric_limits<double>::infinity()};
+    require(std::signbit(percentile(zeroes, 0).value()) &&
+                !std::signbit(percentile(zeroes, 1).value()),
+            "percentile finite filtering and signed zeros");
+    const std::array times{0.0, 5.0, 1.0, 9.0, 34.0};
+    const auto paced = pacing(times, 5.0);
+    require(paced.at("samples") == 3 && paced.at("p50Interval") == 8.0 &&
+                paced.at("p99Interval") == 8.0 && paced.at("p95Drift") == 3.0 &&
+                paced.at("maxDrift") == 20.0,
+            "pacing ignores negative intervals without changing rank");
+    const std::array delay_samples{4.0, 1.0, 8.0, 8.0, 2.0};
+    const auto delays = executor_delay(delay_samples);
+    require(delays.at("minMs") == 1.0 && delays.at("meanMs") == 4.6 &&
+                delays.at("p50Ms") == 4.0 && delays.at("p99Ms") == 8.0,
+            "executor delay statistics");
     require(required_sample_count(101, .99) == 100, "density ceil");
     require(!Accounting{1, std::numeric_limits<std::uint64_t>::max(), 2, 0}.valid(),
             "accounting overflow");

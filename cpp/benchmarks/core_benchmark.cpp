@@ -11,7 +11,7 @@ struct Workload {
     std::string operation;
     std::vector<std::vector<std::byte>> frames;
     std::vector<std::string> texts;
-    std::vector<double> values;
+    std::vector<double> values, delays;
     std::uint64_t run(std::uint64_t iterations) {
         std::uint64_t checksum = 0;
         if (operation == "decode") {
@@ -32,6 +32,20 @@ struct Workload {
                 const auto value =
                     speedtest::hash_string32(texts[static_cast<std::size_t>(i % texts.size())]);
                 checksum = std::rotl(checksum, 7) ^ value;
+            }
+        } else if (operation == "rtc-summary") {
+            for (std::uint64_t i = 0; i < iterations; ++i) {
+                // Use monotonic sample times and deterministic executor delays.
+                // Vary one delay to keep each iteration observable.
+                delays.back() = static_cast<double>(i % 1024U) / 64.0;
+                const auto pacing = speedtest::pacing(values, 5.0);
+                const auto delay = speedtest::executor_delay(delays);
+                for (const auto &field : {"p50Interval", "p95Interval", "p99Interval", "p95Drift"})
+                    checksum = std::rotl(checksum, 7) ^
+                               std::bit_cast<std::uint64_t>(pacing.at(field).get<double>());
+                for (const auto &field : {"p50Ms", "p95Ms", "p99Ms", "maxMs"})
+                    checksum = std::rotl(checksum, 7) ^
+                               std::bit_cast<std::uint64_t>(delay.at(field).get<double>());
             }
         } else {
             for (std::uint64_t i = 0; i < iterations; ++i) {
@@ -76,6 +90,11 @@ int main() {
             work.texts = input.at("texts").get<std::vector<std::string>>();
             if (work.texts.empty())
                 throw std::invalid_argument("empty hash dataset");
+        } else if (work.operation == "rtc-summary") {
+            work.values = input.at("times").get<std::vector<double>>();
+            work.delays = input.at("delays").get<std::vector<double>>();
+            if (work.values.size() < 2 || work.delays.empty())
+                throw std::invalid_argument("empty RTC summary fixture");
         } else if (work.operation == "percentile") {
             work.values = input.at("values").get<std::vector<double>>();
             if (work.values.empty())
