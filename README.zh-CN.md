@@ -1,6 +1,6 @@
 # JitterCrest
 
-[![CI](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
+[![CI](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 
 [English](README.md) | 简体中文
 
@@ -131,4 +131,4 @@ SPEEDTEST_HOST=127.0.0.1 PORT=32132 build/cpp/speedtest-cpp
 
 ## 许可证
 
-项目代码使用 [MIT 许可证](LICENSE)。第三方依赖保留各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+项目代码使用 [GPL-3.0 许可证](LICENSE)。第三方依赖保留各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。

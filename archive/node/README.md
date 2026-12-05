@@ -2,7 +2,7 @@
 
 This source-only snapshot predates the Rust-only source cleanup and the latest
 high-speed upload fixes. It includes the live-chart feature but is not the current
-production implementation. Project source remains under the repository's [MIT
+production implementation. Project source remains under the repository's [GPL-3.0
 license](../../LICENSE); npm dependencies retain their own licenses.
 
 Deployment identifiers have been replaced by generic names, `example.com` domains

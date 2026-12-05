@@ -1,6 +1,6 @@
 # JitterCrest
 
-[![CI](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
+[![CI](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 
 [简体中文](README.zh-CN.md) | English
 
@@ -166,5 +166,5 @@ For a main site with nodes, run `python3 cpp/deploy/quickstart.py`, then add nod
 
 ## License
 
-Project code is MIT licensed. Dependencies keep their own licenses; see
+Project code is licensed under [GPL-3.0](LICENSE). Dependencies keep their own licenses; see
 [THIRD_PARTY.md](THIRD_PARTY.md).
