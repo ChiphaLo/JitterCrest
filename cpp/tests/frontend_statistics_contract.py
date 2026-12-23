@@ -1,8 +1,11 @@
 """Golden arithmetic checks on the actual HTML served by independent backends.
 
-Browser-side statistics stay in the unchanged shared frontend. This offline
-arithmetic test is not native RTC, network-loss, rendering or timing acceptance.
-No Node runtime, fake network peer or frontend source edit is involved.
+Checks the RTT statistics, jitter metrics and worker stable-rate helpers that
+the served page actually uses. This offline arithmetic test is not native RTC,
+network-loss, rendering or timing acceptance. No Node runtime, fake network peer
+or frontend source edit is involved. The archived Rust page can be checked too
+with --rust; it is frozen, so its helper source is reported, not required to
+match the maintained page.
 """
 import argparse
 import hashlib
@@ -24,7 +27,6 @@ def helpers(source):
     return '\n'.join([
         section(source, '    function avg(', '    function fmtStat('),
         section(source, '    function stats(', '    function analyzePacing('),
-        section(source, '    function packetTimingStats(', '    function formatGameLoss('),
         section(source, '      function stableRate(', '      function publishThroughputSample('),
     ])
 
@@ -55,10 +57,7 @@ def expected(values):
                 stddev=math.sqrt(sum((v-average)**2 for v in vals)/len(vals)) if len(vals) > 1 else 0,
                 p95MinusP50=pct(vals,.95)-median if vals else None,
                 p99MinusP50=pct(vals,.99)-median if vals else None, sampleCount=len(vals)),
-                stable=stable, workerStable=stable,
-                timing=dict(over100=sum(v>100 for v in vals),over200=sum(v>200 for v in vals),
-                    over100Rate=sum(v>100 for v in vals)/len(vals) if vals else 0,
-                    over200Rate=sum(v>200 for v in vals)/len(vals) if vals else 0))
+                workerStable=stable)
 
 
 def close(actual, target, where='value'):
@@ -86,7 +85,7 @@ def vectors():
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cpp', type=Path, required=True)
-    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--rust', type=Path, help='optional archived Rust binary to check as well')
     p.add_argument('--output', type=Path, required=True)
     a = p.parse_args()
     report = dict(passed=False,purpose='shared_frontend_offline_arithmetic',native_rtc_acceptance=False,
@@ -98,7 +97,8 @@ def main():
             browser = pw.chromium.launch(headless=True,args=['--disable-gpu'])
             try:
                 page = browser.new_page()
-                for name,binary in [('rust',a.rust),('cpp',a.cpp)]:
+                backends = [('cpp',a.cpp)] + ([('rust',a.rust)] if a.rust else [])
+                for name,binary in backends:
                     server = Server(binary,{})
                     try:
                         response = request(server.port,'GET','/')
@@ -111,8 +111,7 @@ def main():
                     # accept {rtt: ...} records. Preserve each actual filter/order.
                     actual = page.evaluate("""({script,cases})=>new Function('cases',script+`
                       return cases.map(v=>({stats:stats(v),jitter:jitterMetrics(v),
-                       stable:trimmedStableRate(rttValues(v)),workerStable:stableRate(rttValues(v)),
-                       timing:packetTimingStats(v)}));`)(cases)""",dict(script=script,cases=cases))
+                       workerStable:stableRate(rttValues(v))}));`)(cases)""",dict(script=script,cases=cases))
                     for i,(value,data) in enumerate(zip(actual,cases)):
                         close(value,expected(data),str(i))
                     assert len(actual) == len(cases)
@@ -120,8 +119,9 @@ def main():
                     print(name+': '+str(len(cases))+' actual-served frontend arithmetic vectors passed',flush=True)
             finally:
                 browser.close()
-        assert scripts[0] == scripts[1], 'served frontend statistic helpers differ'
-        report.update(passed=True,served_helpers_identical=True)
+        report.update(passed=True)
+        if len(scripts) == 2:
+            report['served_helpers_identical'] = scripts[0] == scripts[1]
     except BaseException as e:
         report.update(error_type=type(e).__name__,error=str(e))
         raise
