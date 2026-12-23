@@ -1254,7 +1254,7 @@
     let selectedNode = nodes.find(n => n.id === (nodeParam || savedNode)) || nodes[0];
     function isProbeOnlyNode() { return selectedNode.probeOnly === true || selectedNode.role === "probe" || selectedNode.id === "probe-only"; }
 
-    const state = { points: [], start: 0, timer: null, chartTimer: null, download: null, upload: null, latency: null, loss: null, session: 0, pageInstanceId: randomId(), sessionAttempts: new Set(), sessionCleanupPromise: Promise.resolve(), activePeers: new Set(), speedLocks: 0, speedLocksBySession: new Map(), abortController: null, latestWebRtcRttMs: null, speedDiagnostics: {} };
+    const state = { start: 0, timer: null, download: null, upload: null, latency: null, loss: null, session: 0, pageInstanceId: randomId(), sessionAttempts: new Set(), sessionCleanupPromise: Promise.resolve(), activePeers: new Set(), speedLocks: 0, speedLocksBySession: new Map(), abortController: null, latestWebRtcRttMs: null, speedDiagnostics: {} };
     const CLIENT_ICE_GATHER_MAX_MS = 50;
     const CLIENT_ICE_GATHER_QUIET_MS = 5;
     let clientInfoStarted = false;
@@ -1581,35 +1581,7 @@
       try { peer.pc.close(); } catch {}
       untrackPeer(peer);
     }
-    function closeActivePeers() {
-      [...state.activePeers].forEach(closePeer);
-      state.activePeers.clear();
-    }
-    function scheduleTimedSends(total, rate, sendFn, maxDurationMs) {
-      const scheduler = createCancellableScheduler({
-        planned: total,
-        intervalMs: 1000 / rate,
-        send: (seq) => sendFn(seq),
-      });
-      let durationDeadline = null;
-      if (maxDurationMs) {
-        durationDeadline = setTimeout(() => scheduler.cancel("duration-elapsed"), maxDurationMs);
-      }
-      scheduler.done.finally(() => {
-        if (durationDeadline) clearTimeout(durationDeadline);
-      });
-      return {
-        cancel: (reason) => scheduler.cancel(reason),
-        done: scheduler.done,
-        getPlanned: () => scheduler.getPlanned(),
-        getScheduled: () => scheduler.getScheduled(),
-        getActualSent: () => scheduler.getActualSent(),
-        getSkipped: () => scheduler.getSkipped(),
-        getSentTimes: () => scheduler.getSentTimes(),
-      };
-    }
 
-    const journeyOrder = ["connecting", "rtt", "objects", "speed", "stability"];
     // Speed and stability are started by the user after the automatic RTT flow,
     // so each step keeps its own state instead of implying a linear pipeline.
     // mode: "running" marks the stage active (and closes any other active step),
@@ -1737,22 +1709,8 @@
       };
     }
 
-    function fmtJitterBrief(jb) {
-      if (!jb) return "--";
-
-      const mad = Number.isFinite(jb.mad) ? fmtJitterValue(jb.mad) : "--";
-      const delta = Number.isFinite(jb.deltaAvg) ? fmtJitterValue(jb.deltaAvg) : "--";
-
-      return mad + " / " + delta;
-    }
     function jitter(list) {
       return jitterBrief(list);
-    }
-    function trimmedStableRate(list, trim = 0.1) {
-      const vals = list.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
-      if (!vals.length) return null;
-      const cut = Math.min(Math.floor(vals.length * trim), Math.floor((vals.length - 1) / 2));
-      return avg(vals.slice(cut, vals.length - cut));
     }
     function sortedPercentile(sorted, p) {
       if (!sorted.length) return null;
@@ -1768,9 +1726,6 @@
         if (Number.isFinite(value)) out.push(value);
       }
       return out;
-    }
-    function recentSamples(samples, max) {
-      return samples && samples.length > max ? samples.slice(samples.length - max) : samples;
     }
     function fmtStat(v) { return v == null || !Number.isFinite(v) ? "--" : v.toFixed(1); }
     function fmtJitterValue(v) {
@@ -2284,57 +2239,6 @@
       points:c.points.map(p=>({...p})),
     }]));
 
-    function addPoint(label, value, color) {
-      state.points.push({ label, value, color });
-      if (state.points.length > 90) state.points.shift();
-      scheduleDrawChart();
-    }
-    function scheduleDrawChart() {
-      if (state.chartTimer) return;
-      state.chartTimer = setTimeout(() => {
-        state.chartTimer = null;
-        drawChart();
-      }, 300);
-    }
-    function drawChart() {
-      const container = $("chart");
-      if (!container) return;
-      const w = 1000;
-      const h = 230;
-      const left = 56;
-      const right = 12;
-      const top = 18;
-      const bottom = 24;
-      const plotW = w - left - right;
-      const plotH = h - top - bottom;
-      const parts = [];
-      const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-      parts.push('<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Live measurements">');
-      parts.push('<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="#fff"/>');
-      const max = Math.max(10, ...state.points.map((p) => p.value));
-      for (let i = 0; i < 5; i += 1) {
-        const ratio = i / 4;
-        const value = max * (1 - ratio);
-        const y = top + ratio * plotH;
-        const label = value >= 100 ? value.toFixed(0) : value.toFixed(value >= 10 ? 1 : 2);
-        parts.push('<line x1="' + left + '" y1="' + y.toFixed(2) + '" x2="' + (w - right) + '" y2="' + y.toFixed(2) + '" stroke="#e4e8f0" stroke-width="1"/>');
-      parts.push('<text x="' + (left - 8) + '" y="' + (y + 4).toFixed(2) + '" text-anchor="end" fill="#647184" font-size="12" font-family="PingFang SC, PingFang TC, sans-serif">' + esc(label) + '</text>');
-      }
-      parts.push('<line x1="' + left + '" y1="' + top + '" x2="' + left + '" y2="' + (h - bottom) + '" stroke="#cbd5e1" stroke-width="1"/>');
-      const step = plotW / Math.max(1, state.points.length - 1);
-      ["#2563eb", "#059669", "#d97706", "#dc2626"].forEach((color) => {
-        const pts = state.points.map((p, i) => ({ x: left + i * step, y: top + plotH - (p.value / max) * plotH, color })).filter((_, i) => state.points[i].color === color);
-        if (!pts.length) return;
-        const d = pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(2) + " " + p.y.toFixed(2)).join(" ");
-        parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>');
-        pts.forEach((p) => {
-          parts.push('<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="2.8" fill="' + color + '"/>');
-        });
-      });
-      parts.push('<text x="' + left + '" y="15" fill="#647184" font-size="12" font-family="PingFang SC, PingFang TC, sans-serif">live value scale</text>');
-      parts.push("</svg>");
-      container.innerHTML = parts.join("");
-    }
     function waitIceGathering(pc, context) {
       if (pc.iceGatheringState === "complete") return Promise.resolve();
       return new Promise((resolve, reject) => {
@@ -2459,7 +2363,6 @@
       return Date.now().toString(36) + Math.random().toString(36).slice(2);
     }
     const RTC_KIND = { up: 1, upAck: 2, down: 3, downAck: 4, downSample: 5 };
-    const RTC_RESULT_GRACE_MS = __RTC_RESULT_GRACE_MS__;
     const RTC_CONTROL_SINGLE_MESSAGE_BYTES = __RTC_CONTROL_SINGLE_MESSAGE_BYTES__;
     const RTC_CONTROL_FRAGMENT_PAYLOAD_BYTES = __RTC_CONTROL_FRAGMENT_PAYLOAD_BYTES__;
     const MAX_RTC_CONTROL_FRAGMENT_COUNT = __MAX_RTC_CONTROL_FRAGMENT_COUNT__;
@@ -2474,9 +2377,6 @@
         hash = Math.imul(hash, 0x01000193);
       }
       return hash >>> 0;
-    }
-    function createRtcFrameBuffer() {
-      return new ArrayBuffer(RTC_FRAME_BYTES);
     }
     function writeRtcFrame(target, kind, flags, sessionHash, testHash, seq, sentAt, actualSent) {
       const view = target instanceof DataView ? target : new DataView(target);
@@ -2817,127 +2717,6 @@
       log("WebRTC peer attempt " + winner.attemptNo + " ready: " + JSON.stringify(winner.timing || {}) + ", " + winnerResult.pathDescription + ", app P10 " + fmtMs(appRttMs) + "ms (first ready)");
       return winner;
     }
-    async function rtcUpload(peer, rate, durationMs, onSample, options) {
-      return new Promise((resolve, reject) => {
-        const silent = options && options.silent;
-        const graceMs = options && Number.isFinite(options.graceMs) ? Math.max(0, options.graceMs) : 300;
-        const total = Math.floor(rate * durationMs / 1000);
-        const rtts = new Map();
-        const seen = new Set();
-        const sentSeqs = new Set();
-        const testHash = hashString32(randomId());
-        let timer = null;
-        const onMsg = (ev) => {
-          const msg = decodeRtcFrame(ev.data);
-          if (!msg || msg.kind !== RTC_KIND.upAck || msg.testHash !== testHash || !sentSeqs.has(msg.seq) || seen.has(msg.seq)) return;
-          seen.add(msg.seq);
-          const rtt = performance.now() - msg.sentAt;
-          rtts.set(msg.seq, rtt);
-          if (!silent) addPoint("rtc-up", rtt, "#2563eb");
-          if (onSample) onSample(rtt);
-        };
-        const onAbort = () => {
-          cleanup();
-          reject(new Error("WebRTC upload aborted"));
-        };
-        if (state.abortController) {
-          state.abortController.signal.addEventListener("abort", onAbort);
-        }
-        const cleanup = () => {
-          if (timer) clearTimeout(timer);
-          peer.test.removeEventListener("message", onMsg);
-          if (state.abortController) {
-            state.abortController.signal.removeEventListener("abort", onAbort);
-          }
-        };
-        peer.test.addEventListener("message", onMsg);
-        const scheduler = scheduleTimedSends(total, rate, (i) => {
-          try {
-            if (peer.test.readyState === "open") {
-              peer.test.send(encodeRtcFrame(RTC_KIND.up, 0, 0, testHash, i, performance.now()));
-              sentSeqs.add(i);
-              return true;
-            }
-          } catch (e) {}
-          return false;
-        }, durationMs);
-        timer = setTimeout(() => {
-          cleanup();
-          const sent = scheduler.getActualSent();
-          const vals = [...rtts.values()];
-          const st = stats(vals);
-          const jb = jitterBrief(vals);
-          resolve({ planned: total, scheduled: scheduler.getScheduled(), skipped: scheduler.getSkipped(), sent, received: seen.size, lost: Math.max(0, sent - seen.size), lossRate: sent ? Math.min(1, Math.max(0, (sent - seen.size) / sent)) : null, complete: true, samples: vals, avgRtt: st.avg, minRtt: st.min, maxRtt: st.max, p10Rtt: st.p10, p95Rtt: st.p95, p99Rtt: st.p99, jitterMad: jb.mad, jitterDeltaAvg: jb.deltaAvg, jitter: jb });
-        }, durationMs + graceMs);
-      });
-    }
-    async function rtcDownload(peer, rate, durationMs, onSample) {
-      return new Promise((resolve, reject) => {
-        const total = Math.floor(rate * durationMs / 1000);
-        const testId = randomId();
-        const sessionId = randomId();
-        const sessionHash = hashString32(sessionId);
-        const testHash = hashString32(testId);
-        const rtts = new Map();
-        const receivedSeqs = new Set();
-        let result = null;
-        let timer = null;
-        const cleanup = () => {
-          if (timer) clearTimeout(timer);
-          peer.test.removeEventListener("message", onTestMsg);
-          peer.control.removeEventListener("message", onControlMsg);
-          if (state.abortController) {
-            state.abortController.signal.removeEventListener("abort", onAbort);
-          }
-        };
-        const onTestMsg = (ev) => {
-          const msg = decodeRtcFrame(ev.data);
-          if (!msg || msg.sessionHash !== sessionHash || msg.testHash !== testHash) return;
-          if (msg.kind === RTC_KIND.down && peer.test.readyState === "open") {
-            if (receivedSeqs.has(msg.seq)) return;
-            receivedSeqs.add(msg.seq);
-            peer.test.send(encodeRtcFrame(RTC_KIND.downAck, 0, sessionHash, testHash, msg.seq, msg.sentAt));
-          } else if (msg.kind === RTC_KIND.downSample && receivedSeqs.has(msg.seq) && Number.isFinite(msg.sentAt)) {
-            rtts.set(msg.seq, msg.sentAt);
-            if (onSample) onSample(msg.sentAt);
-          }
-        };
-        const onControlMsg = (ev) => {
-          let msg;
-          try { msg = JSON.parse(ev.data); } catch { return; }
-          if (msg.testId !== testId || msg.sessionId !== sessionId || msg.sessionHash !== sessionHash || msg.testHash !== testHash) return;
-          if (msg.type === "downResult") {
-            result = msg;
-            cleanup();
-            const samples = result && result.samples ? result.samples : [];
-            const rttVals = samples.map((s) => (s && typeof s === "object" ? s.rtt : s));
-            if (!onSample) rttVals.forEach((v) => addPoint("rtc-down", v, "#059669"));
-            const st = stats(rttVals);
-            const jb = jitterBrief(rttVals);
-            resolve({ ...result, avgRtt: st.avg, minRtt: st.min, maxRtt: st.max, p10Rtt: st.p10, p95Rtt: st.p95, p99Rtt: st.p99, jitterMad: jb.mad, jitterDeltaAvg: jb.deltaAvg, jitter: jb });
-          }
-        };
-        const onAbort = () => {
-          cleanup();
-          reject(new Error("WebRTC download aborted"));
-        };
-        peer.test.addEventListener("message", onTestMsg);
-        peer.control.addEventListener("message", onControlMsg);
-        if (state.abortController) {
-          state.abortController.signal.addEventListener("abort", onAbort);
-        }
-        peer.control.send(JSON.stringify({ type: "downStart", testId, sessionId, sessionHash, testHash, rate, durationMs, payload: "x".repeat(128) }));
-        timer = setTimeout(() => {
-          cleanup();
-          const samples = result && result.samples ? result.samples : [...rtts.entries()].sort((a, b) => a[0] - b[0]).map((item) => ({ seq: item[0], rtt: item[1] }));
-          const rttVals = samples.map((s) => (s && typeof s === "object" ? s.rtt : s));
-          if (!onSample) rttVals.forEach((v) => addPoint("rtc-down", v, "#059669"));
-          const st = stats(rttVals);
-          const jb = jitterBrief(rttVals);
-          resolve(result ? { ...result, complete: true, avgRtt: st.avg, minRtt: st.min, maxRtt: st.max, p10Rtt: st.p10, p95Rtt: st.p95, p99Rtt: st.p99, jitterMad: jb.mad, jitterDeltaAvg: jb.deltaAvg, jitter: jb } : { planned: total, scheduled: null, skipped: null, sent: null, acked: rttVals.length, lost: null, lossRate: null, complete: false, samples, avgRtt: st.avg, minRtt: st.min, maxRtt: st.max, p10Rtt: st.p10, p95Rtt: st.p95, p99Rtt: st.p99, jitterMad: jb.mad, jitterDeltaAvg: jb.deltaAvg, jitter: jb });
-        }, durationMs + 800);
-      });
-    }
     function waitMs(ms) {
       return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
     }
@@ -3197,522 +2976,10 @@
         if (!finalResult && scheduler) await scheduler.cancel("measurement-cleanup");
       }
     }
-    function packetTimingStats(samples) {
-      const vals = samples.map((s) => (s && typeof s === "object" ? s.rtt : s)).filter((v) => Number.isFinite(v));
-      const over100 = vals.filter((v) => v > 100).length;
-      const over200 = vals.filter((v) => v > 200).length;
-      const pct = (count) => vals.length ? count / vals.length : 0;
-      return { over100, over200, over100Rate: pct(over100), over200Rate: pct(over200) };
-    }
-    function formatGameLoss(up, down) {
-      const upTiming = packetTimingStats(up.samples || []);
-      const downTiming = packetTimingStats(down.samples || []);
-      const upReordered = Number(up.reordered || 0);
-      const downReordered = Number(down.reordered || 0);
-      const upOnTime = Math.max(0, up.received - upTiming.over200);
-      const downOnTime = Math.max(0, down.acked - downTiming.over200);
-      const upDrop = up.sent - upOnTime;
-      const downDrop = down.sent - downOnTime;
-      const upDropRate = up.sent ? upDrop / up.sent : 0;
-      const downDropRate = down.sent ? downDrop / down.sent : 0;
-      const line = "up drop " + (upDropRate * 100).toFixed(2) + "% (" + upOnTime + "/" + up.sent + " on-time), down drop " + (downDropRate * 100).toFixed(2) + "% (" + downOnTime + "/" + down.sent + " on-time)";
-      const detail = "warning >100ms up " + (upTiming.over100Rate * 100).toFixed(1) + "%, down " + (downTiming.over100Rate * 100).toFixed(1) + "%; reorder up " + (up.sent ? (upReordered / up.sent * 100).toFixed(1) : "0.0") + "%, down " + (down.sent ? (downReordered / down.sent * 100).toFixed(1) : "0.0") + "%; >200ms counted as drop";
-      return { line, detail, upTiming, downTiming, upDropRate, downDropRate, upReordered, downReordered };
-    }
-    function updateLongLossUi(snapshot) {
-      $("longLossCount").textContent = "Packet Loss Test (" + snapshot.totalReceived + "/" + snapshot.totalSent + ")";
-      $("longLossUpFill").style.width = Math.max(0, Math.min(100, snapshot.up.receivedRate * 100)).toFixed(1) + "%";
-      $("longLossDownFill").style.width = Math.max(0, Math.min(100, snapshot.down.receivedRate * 100)).toFixed(1) + "%";
-      $("longLossUpReceivedPct").textContent = (snapshot.up.receivedRate * 100).toFixed(1) + "%";
-      $("longLossDownReceivedPct").textContent = (snapshot.down.receivedRate * 100).toFixed(1) + "%";
-      $("longLossUpPct").textContent = "Missing " + (snapshot.up.missingRate * 100).toFixed(2) + "%";
-      $("longLossDownPct").textContent = "Missing " + (snapshot.down.missingRate * 100).toFixed(2) + "%";
-      setLossWarning("longLossTimingUp", "up", snapshot.up.warning100, snapshot.up.drop200, snapshot.up.sent);
-      setLossWarning("longLossTimingDown", "down", snapshot.down.warning100, snapshot.down.drop200, snapshot.down.sent);
-      setReorderWarning("longLossReorder", snapshot.up.reordered || 0, snapshot.down.reordered || 0, snapshot.up.sent, snapshot.down.sent);
-    }
-    function setLossWarning(id, label, warning100, drop200, sent) {
-      const el = $(id);
-      const warningRate = sent ? (warning100 / sent * 100).toFixed(1) : "0.0";
-      el.textContent = label + " >100ms warning " + warning100 + " (" + warningRate + "%) / >200ms drop " + drop200;
-      el.classList.toggle("active", warning100 > 0);
-      el.classList.toggle("drop", drop200 > 0);
-    }
-    function setReorderWarning(id, upReordered, downReordered, upSent, downSent) {
-      const el = $(id);
-      const upRate = upSent ? (upReordered / upSent * 100).toFixed(1) : "0.0";
-      const downRate = downSent ? (downReordered / downSent * 100).toFixed(1) : "0.0";
-      el.textContent = "Out-of-Order up " + upReordered + " (" + upRate + "%) / down " + downReordered + " (" + downRate + "%)";
-      el.classList.toggle("active", upReordered > 0 || downReordered > 0);
-      el.classList.toggle("warn", (upSent ? upReordered / upSent : 0) > 0.01 || (downSent ? downReordered / downSent : 0) > 0.01);
-    }
-    async function rtcGameLoss(peer, rate, durationMs) {
-      return new Promise((resolve) => {
-        const total = Math.floor(rate * durationMs / 1000);
-        const testId = randomId();
-        const sessionId = randomId();
-        const sessionHash = hashString32(sessionId);
-        const testHash = hashString32(testId);
-        const payload = "x".repeat(128);
-        const upRtts = new Map();
-        const upSeen = new Set();
-        let upReceivedCount = 0;
-        let upReordered = 0;
-        const downSeen = new Set();
-        let downReceivedCount = 0;
-        let downMaxSeqSeen = -1;
-        let downReordered = 0;
-        let downResult = null;
-        let timer = null;
-
-        const cleanup = () => {
-          if (timer) clearTimeout(timer);
-          peer.test.removeEventListener("message", onTestMsg);
-          peer.control.removeEventListener("message", onControlMsg);
-        };
-
-        const onTestMsg = (ev) => {
-          const msg = decodeRtcFrame(ev.data);
-          if (!msg || msg.sessionHash !== sessionHash || msg.testHash !== testHash) return;
-          if (msg.kind === RTC_KIND.upAck) {
-            upSeen.add(msg.seq);
-            if (msg.reordered) upReordered += 1;
-            upRtts.set(msg.seq, performance.now() - msg.sentAt);
-          } else if (msg.kind === RTC_KIND.down && peer.test.readyState === "open") {
-            const seq = Number.isFinite(msg.seq) ? msg.seq : 0;
-            if (Number.isFinite(seq) && seq < downMaxSeqSeen) downReordered += 1;
-            if (Number.isFinite(seq) && seq > downMaxSeqSeen) downMaxSeqSeen = seq;
-            peer.test.send(encodeRtcFrame(RTC_KIND.downAck, 0, sessionHash, testHash, seq, msg.sentAt));
-          }
-        };
-        const onControlMsg = (ev) => {
-          let msg;
-          try { msg = JSON.parse(ev.data); } catch { return; }
-          if (msg.type === "downResult" && msg.testId === testId) {
-            downResult = msg;
-            cleanup();
-            resolve(finish());
-          }
-        };
-
-        peer.test.addEventListener("message", onTestMsg);
-        peer.control.addEventListener("message", onControlMsg);
-        peer.control.send(JSON.stringify({ type: "downStart", testId, sessionId, sessionHash, testHash, rate, durationMs, payload }));
-
-        const scheduler = scheduleTimedSends(total, rate, (i) => {
-          try {
-            if (peer.test.readyState === "open") {
-              peer.test.send(encodeRtcFrame(RTC_KIND.up, 0, sessionHash, testHash, i, performance.now()));
-              return true;
-            }
-          } catch (e) {}
-          return false;
-        }, durationMs);
-
-        const finish = () => {
-          const upSent = scheduler.getActualSent();
-          const upSamples = [...upRtts.values()];
-          const upStats = stats(rttValues(upSamples));
-          const up = {
-            sent: upSent,
-            received: upSeen.size,
-            lost: Math.max(0, upSent - upSeen.size),
-            lossRate: upSent ? Math.max(0, (upSent - upSeen.size)) / upSent : 0,
-            samples: upSamples,
-            avgRtt: upStats.avg,
-            p95Rtt: upStats.p95,
-            p99Rtt: upStats.p99,
-            reordered: upReordered,
-          };
-          const downSamples = downResult && downResult.samples ? downResult.samples : [];
-          const downStats = stats(rttValues(downSamples));
-          const downSent = downResult && Number.isFinite(downResult.sent) ? downResult.sent : 0;
-          const down = downResult ? { ...downResult, complete: true, avgRtt: downStats.avg, p95Rtt: downStats.p95, p99Rtt: downStats.p99, reordered: downReordered } : { planned: total, scheduled: 0, skipped: total, sent: 0, acked: 0, lost: null, lossRate: null, complete: false, samples: [], avgRtt: null, p95Rtt: null, p99Rtt: null, reordered: downReordered };
-          return { up, down };
-        };
-
-        timer = setTimeout(() => {
-          cleanup();
-          resolve(finish());
-        }, durationMs + RTC_RESULT_GRACE_MS);
-      });
-    }
     function handlerDelayThreshold(packetIntervalMs) {
       return Math.max(50, packetIntervalMs * 8);
     }
     
-    function markHandlerTiming(seq, packetIntervalMs, trackingState) {
-      const now = performance.now();
-      const threshold = handlerDelayThreshold(packetIntervalMs);
-    
-      const gap = trackingState.lastHandlerAt ? now - trackingState.lastHandlerAt : 0;
-      trackingState.lastHandlerAt = now;
-    
-      trackingState.recentHandlerTimes.push(now);
-      while (trackingState.recentHandlerTimes.length && now - trackingState.recentHandlerTimes[0] > 8) {
-        trackingState.recentHandlerTimes.shift();
-      }
-    
-      const burstCount = trackingState.recentHandlerTimes.length;
-      const delayed = gap > threshold && burstCount >= 3;
-    
-      if (delayed) {
-        trackingState.handlerDelayEvents += 1;
-      }
-    
-      const info = {
-        handlerAt: now,
-        handlerGap: gap,
-        burstCount,
-        localDelayed: delayed
-      };
-    
-      if (delayed && Number.isFinite(seq)) {
-        trackingState.handlerDelaySeqs.add(seq);
-        trackingState.handlerDelayBySeq.set(seq, info);
-        trackingState.handlerDelayedPackets += 1;
-      }
-    
-      return info;
-    }
-
-    async function rtcGameLossLive(peer, rate, durationMs, sessionId, onProgress) {
-      const packetIntervalMs = 1000 / rate;
-      return new Promise((resolve, reject) => {
-        const total = Math.floor(rate * durationMs / 1000);
-        const testId = randomId();
-        const testHash = hashString32(testId);
-        const sessionHash = hashString32(sessionId);
-        const payload = "x".repeat(128);
-        const upRtts = new Map();
-        const upSeen = new Set();
-        const upSentSeqs = new Set();
-        const downSeen = new Set();
-        const upReorderCounted = new Set();
-        const downReorderCandidates = new Set();
-        const downReorderCounted = new Set();
-        const upLocalDelayedSeqs = new Set();
-        const downLocalDelayedSeqs = new Set();
-        let handlerDelayTracking = {
-          lastHandlerAt: 0,
-          recentHandlerTimes: [],
-          handlerDelayEvents: 0,
-          handlerDelayedPackets: 0,
-          handlerDelaySeqs: new Set(),
-          handlerDelayBySeq: new Map()
-        };
-        let upReordered = 0;
-        let downMaxSeqSeen = -1;
-        let downReordered = 0;
-        let upReceivedCount = 0;
-        let downReceivedCount = 0;
-        let upDuplicateCount = 0;
-        let downDuplicateCount = 0;
-        let upOver100 = 0;
-        let upOver200 = 0;
-        let downOver100 = 0;
-        let downOver200 = 0;
-        const downRtts = new Map();
-        let downResult = null;
-        let downServerSent = 0;
-        let startedAt = performance.now();
-        let timer = null;
-
-        const onAbort = () => {
-          cleanup();
-          reject(new Error("Stability test aborted"));
-        };
-        if (state.abortController) {
-          state.abortController.signal.addEventListener("abort", onAbort);
-        }
-
-        const cleanup = () => {
-          if (timer) clearTimeout(timer);
-          peer.test.removeEventListener("message", onTestMsg);
-          peer.control.removeEventListener("message", onControlMsg);
-          if (state.abortController) {
-            state.abortController.signal.removeEventListener("abort", onAbort);
-          }
-        };
-
-        const considerUpReorder = (id, rtt, reordered) => {
-          if (!reordered || upReorderCounted.has(id) || !Number.isFinite(rtt) || rtt > 200) return;
-          upReordered += 1;
-          upReorderCounted.add(id);
-        };
-        const considerDownReorder = (id) => {
-          if (downReorderCounted.has(id) || !downReorderCandidates.has(id)) return;
-          const rtt = downRtts.get(id);
-          if (!Number.isFinite(rtt) || rtt > 200) return;
-          downReordered += 1;
-          downReorderCounted.add(id);
-        };
-
-        const snapshot = () => {
-      const upSent = scheduler ? scheduler.getActualSent() : total;
-      const downSent = downServerSent;
-      const upReceived = upReceivedCount;
-      const downReceived = downSeen.size;
-
-      const upMissing = Math.max(0, upSent - upReceived);
-      const downMissing = Math.max(0, downSent - downReceived);
-      const totalSent = upSent + downSent;
-      const totalReceived = upReceived + downReceived;
-
-      return {
-        upSent: upSent,
-        downSent: downSent,
-        totalSent,
-        totalReceived,
-        totalMissing: Math.max(0, totalSent - totalReceived),
-        upSeenSeqs: upSeen,
-        downSeenSeqs: downSeen,
-        upSentSeqs: upSentSeqs,
-        upRtts: upRtts,
-        downRtts: downRtts,
-        upLocalDelayedSeqs: upLocalDelayedSeqs,
-        downLocalDelayedSeqs: downLocalDelayedSeqs,
-        handlerDelayEvents: handlerDelayTracking.handlerDelayEvents,
-        handlerDelayedPackets: handlerDelayTracking.handlerDelayedPackets,
-        upReordered: upReordered,
-        downReordered: downReordered,
-        up: {
-          sent: upSent,
-          received: upReceived,
-          receivedRate: upSent ? upReceived / upSent : 0,
-          missing: upMissing,
-          missingRate: upSent ? upMissing / upSent : 0,
-          warning100: upOver100,
-          drop200: upOver200,
-          reordered: upReordered,
-        },
-        down: {
-          sent: downSent,
-          received: downReceived,
-          receivedRate: downSent ? downReceived / downSent : 0,
-          missing: downMissing,
-          missingRate: downSent ? downMissing / downSent : 0,
-          warning100: downOver100,
-          drop200: downOver200,
-          reordered: downReordered,
-        },
-      };
-    };
-
-    const onTestMsg = (ev) => {
-      const msg = decodeRtcFrame(ev.data);
-      if (!msg || msg.sessionHash !== sessionHash || msg.testHash !== testHash) return;
-
-      const handlerInfo = markHandlerTiming(msg.seq, packetIntervalMs, handlerDelayTracking);
-
-      if (msg.kind === RTC_KIND.upAck) {
-        if (!upSentSeqs.has(msg.seq)) return;
-        if (upSeen.has(msg.seq)) upDuplicateCount += 1;
-        upSeen.add(msg.seq);
-        const rtt = performance.now() - msg.sentAt;
-        upRtts.set(msg.seq, rtt);
-        
-        if (handlerInfo.localDelayed) upLocalDelayedSeqs.add(msg.seq);
-
-        if (rtt > 100) upOver100 += 1;
-        if (rtt > 200) upOver200 += 1;
-        upReceivedCount += 1;
-        considerUpReorder(msg.seq, rtt, msg.reordered);
-        onProgress(snapshot());
-      } else if (msg.kind === RTC_KIND.downSample) {
-        if (!Number.isFinite(msg.sentAt)) return;
-        const rtt = msg.sentAt;
-        downRtts.set(msg.seq, rtt);
-
-        if (handlerInfo.localDelayed) downLocalDelayedSeqs.add(msg.seq);
-
-        if (rtt > 100) downOver100 += 1;
-        if (rtt > 200) downOver200 += 1;
-        downReceivedCount += 1;
-        considerDownReorder(msg.seq);
-        onProgress(snapshot());
-      } else if (msg.kind === RTC_KIND.down && peer.test.readyState === "open") {
-        if (msg.actualSent > downServerSent) downServerSent = msg.actualSent;
-        if (downSeen.has(msg.seq)) downDuplicateCount += 1;
-        downSeen.add(msg.seq);
-        const seq = Number.isFinite(msg.seq) ? msg.seq : 0;
-        
-        if (handlerInfo.localDelayed) downLocalDelayedSeqs.add(msg.seq);
-        
-        if (Number.isFinite(seq) && seq < downMaxSeqSeen) downReorderCandidates.add(msg.seq);
-        if (Number.isFinite(seq) && seq > downMaxSeqSeen) downMaxSeqSeen = seq;
-        peer.test.send(encodeRtcFrame(RTC_KIND.downAck, 0, sessionHash, testHash, seq, msg.sentAt));
-        considerDownReorder(msg.seq);
-      }
-    };
-        const onControlMsg = (ev) => {
-          let msg;
-          try { msg = JSON.parse(ev.data); } catch { return; }
-          if (msg.type === "downResult" && msg.testId === testId && msg.sessionId === sessionId) {
-            downResult = msg;
-            if (msg.sent) downServerSent = msg.sent;
-            cleanup();
-            resolve(finish());
-          }
-        };
-
-        peer.test.addEventListener("message", onTestMsg);
-        peer.control.addEventListener("message", onControlMsg);
-        startedAt = performance.now();
-        peer.control.send(JSON.stringify({ type: "downStart", testId, sessionId, sessionHash, testHash, rate, durationMs, payload }));
-
-        let scheduler = scheduleTimedSends(total, rate, (i) => {
-          try {
-            if (peer.test.readyState === "open") {
-              peer.test.send(encodeRtcFrame(RTC_KIND.up, 0, sessionHash, testHash, i, performance.now()));
-              upSentSeqs.add(i);
-              return true;
-            }
-          } catch (e) {}
-          return false;
-        }, durationMs);
-
-        const finish = () => {
-          try {
-            const finalSnapshot = snapshot();
-            onProgress(finalSnapshot);
-            const upSentF = scheduler.getActualSent();
-            const upSamples = [...upRtts.values()];
-            const upStats = stats(rttValues(upSamples));
-            
-            const upRttSeqs = [...upRtts.entries()].sort(function(a, b) { return a[0] - b[0]; }).map(function(item) { return { seq: item[0], rtt: item[1] }; });
-            const upPacing = analyzePacing(scheduler.getSentTimes ? scheduler.getSentTimes() : [], packetIntervalMs);
-            const up = { 
-              sent: upSentF, 
-              received: upSeen.size, 
-              lost: Math.max(0, upSentF - upSeen.size), 
-              lossRate: upSentF ? Math.max(0, (upSentF - upSeen.size)) / upSentF : 0, 
-              samples: upSamples, 
-              avgRtt: upStats.avg, 
-              p95Rtt: upStats.p95, 
-              p99Rtt: upStats.p99,
-              reordered: upReordered,
-              pacing: upPacing,
-              seenSeqs: Array.from(upSeen),
-              sentSeqs: Array.from(upSentSeqs),
-              rttSeqs: upRttSeqs,
-              packetAccounting: {
-                planned: total,
-                scheduled: scheduler ? scheduler.getScheduled() : 0,
-                skipped: scheduler ? scheduler.getSkipped() : total,
-                actualSent: upSentF,
-                received: upSeen.size,
-                acked: upSeen.size,
-                missing: Math.max(0, upSentF - upSeen.size),
-                lateOver100: (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c; })(),
-                dropEquivalentOver200: (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })(),
-                networkDropEquivalent: Math.max(0, (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (upLocalDelayedSeqs ? upLocalDelayedSeqs.size : 0)),
-                duplicate: upDuplicateCount,
-                reordered: upReordered,
-                localDelayed: upLocalDelayedSeqs ? upLocalDelayedSeqs.size : 0,
-                missingRate: upSentF ? Math.max(0, upSentF - upSeen.size) / upSentF : 0,
-                lateRate: upSentF ? (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c / upSentF; })() : 0,
-                dropEquivalentRate: upSentF ? (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c / upSentF; })() : 0,
-                networkDropEquivalentRate: upSentF ? Math.max(0, (function() { var c = 0; upRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (upLocalDelayedSeqs ? upLocalDelayedSeqs.size : 0)) / upSentF : 0,
-                duplicateRate: (upSeen.size + upDuplicateCount) ? upDuplicateCount / (upSeen.size + upDuplicateCount) : 0,
-                reorderRate: upSentF ? upReordered / upSentF : 0,
-                localDelayedRate: upSeen.size ? (upLocalDelayedSeqs ? upLocalDelayedSeqs.size : 0) / upSeen.size : 0,
-              },
-            };
-          const downSamples = downResult && downResult.samples ? downResult.samples : [...downRtts.values()];
-            const downStats = stats(rttValues(downSamples));
-            const downSentF = downResult && downResult.sent ? downResult.sent : downServerSent;
-            
-            const downRttSeqs = downResult && downResult.samples ? downResult.samples : [...downRtts.entries()].sort(function(a, b) { return a[0] - b[0]; }).map(function(item) { return { seq: item[0], rtt: item[1] }; });
-            const downSentSeqs = hasSeqList(downResult && downResult.sentSeqs) ? downResult.sentSeqs : null;
-            const down = downResult ? { 
-              sent: downSentF,
-              received: downSeen.size,
-              acked: downSeen.size,
-              lost: Math.max(0, downSentF - downSeen.size),
-              lossRate: downSentF ? Math.max(0, downSentF - downSeen.size) / downSentF : 0,
-              avgRtt: downStats.avg, 
-              p95Rtt: downStats.p95, 
-              p99Rtt: downStats.p99, 
-              reordered: downReordered,
-              pacing: downResult.pacing || null,
-              seenSeqs: Array.from(downSeen),
-              sentSeqs: downSentSeqs,
-              rttSeqs: downRttSeqs,
-              packetAccounting: {
-                planned: total,
-                scheduled: downResult && Number.isFinite(downResult.sent) ? downResult.sent : 0,
-                skipped: downResult && Number.isFinite(downResult.skipped) ? downResult.skipped : total,
-                actualSent: downSentF,
-                received: downSeen.size,
-                acked: downSeen.size,
-                missing: Math.max(0, downSentF - downSeen.size),
-                lateOver100: (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c; })(),
-                dropEquivalentOver200: (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })(),
-                networkDropEquivalent: Math.max(0, (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0)),
-                duplicate: downDuplicateCount,
-                reordered: downReordered,
-                localDelayed: downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0,
-                missingRate: downSentF ? Math.max(0, downSentF - downSeen.size) / downSentF : 0,
-                lateRate: downSentF ? (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c / downSentF; })() : 0,
-                dropEquivalentRate: downSentF ? (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c / downSentF; })() : 0,
-                networkDropEquivalentRate: downSentF ? Math.max(0, (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0)) / downSentF : 0,
-                duplicateRate: (downSeen.size + downDuplicateCount) ? downDuplicateCount / (downSeen.size + downDuplicateCount) : 0,
-                reorderRate: downSentF ? downReordered / downSentF : 0,
-                localDelayedRate: downSeen.size ? (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0) / downSeen.size : 0,
-              },
-            } : { 
-              sent: downSentF, 
-              received: downSeen.size,
-              acked: downSeen.size, 
-              lost: Math.max(0, downSentF - downSeen.size), 
-              lossRate: downSentF ? Math.max(0, downSentF - downSeen.size) / downSentF : 0, 
-              samples: downSamples, 
-              avgRtt: downStats.avg, 
-              p95Rtt: downStats.p95, 
-              p99Rtt: downStats.p99, 
-              reordered: downReordered,
-              pacing: null,
-              seenSeqs: Array.from(downSeen),
-              sentSeqs: null,
-              rttSeqs: downRttSeqs,
-              packetAccounting: {
-                planned: total,
-                scheduled: 0,
-                skipped: total,
-                actualSent: downSentF,
-                received: downSeen.size,
-                acked: downSeen.size,
-                missing: Math.max(0, downSentF - downSeen.size),
-                lateOver100: (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c; })(),
-                dropEquivalentOver200: (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })(),
-                networkDropEquivalent: Math.max(0, (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0)),
-                duplicate: downDuplicateCount,
-                reordered: downReordered,
-                localDelayed: downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0,
-                missingRate: downSentF ? Math.max(0, downSentF - downSeen.size) / downSentF : 0,
-                lateRate: downSentF ? (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 100) c++; }); return c / downSentF; })() : 0,
-                dropEquivalentRate: downSentF ? (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c / downSentF; })() : 0,
-                networkDropEquivalentRate: downSentF ? Math.max(0, (function() { var c = 0; downRtts.forEach(function(v) { if (Number.isFinite(v) && v > 200) c++; }); return c; })() - (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0)) / downSentF : 0,
-                duplicateRate: (downSeen.size + downDuplicateCount) ? downDuplicateCount / (downSeen.size + downDuplicateCount) : 0,
-                reorderRate: downSentF ? downReordered / downSentF : 0,
-                localDelayedRate: downSeen.size ? (downLocalDelayedSeqs ? downLocalDelayedSeqs.size : 0) / downSeen.size : 0,
-              },
-            };
-            return { up: up, down: down, snapshot: finalSnapshot };
-          } catch (err) {
-            console.error("Error in finish():", err);
-            const empty = { sent: 0, received: 0, lost: 0, lossRate: 0, samples: [], avgRtt: null, p95Rtt: null, p99Rtt: null, reordered: 0, pacing: null, seenSeqs: [], sentSeqs: null, rttSeqs: [], warning100: 0, drop200: 0 };
-            return { up: empty, down: empty, snapshot: null, error: err.message };
-          }
-        };
-
-        timer = setTimeout(() => {
-          cleanup();
-          resolve(finish());
-        }, durationMs + RTC_RESULT_GRACE_MS);
-      });
-    }
     function updateRttUi(upSamples, downSamples) {
       var upVals = rttValues(upSamples);
       var downVals = rttValues(downSamples);
@@ -3806,7 +3073,6 @@
           onDownloadSample: (rtt) => {
             if (!isCurrentSession(session)) return;
             liveDownSamples.push(rtt);
-            addPoint("rtc-down", rtt, "#059669");
             redrawLatencyPlot();
           },
         });
@@ -4333,7 +3599,7 @@
       const n = Number(el && el.value);
       return [1, 2, 4, 8].includes(n) ? n : 1;
     }
-    function runSpeedWorker(kind, color, session) {
+    function runSpeedWorker(kind, session) {
       return new Promise((resolve, reject) => {
         if (session !== undefined && !isCurrentSession(session)) {
           reject(new Error("Worker aborted"));
@@ -4385,7 +3651,6 @@
               $(kind + "Meta").textContent = "Collecting the first 100 ms measurement window...";
             }
           } else if (msg.type === "sample") {
-            addPoint(kind, msg.value, color);
             if (kind === "download" || kind === "upload") {
               addSpeedSample(kind, msg);
               const source = msg.source === "server-received" ? "Server received" : "Browser received";
@@ -4428,7 +3693,7 @@
     async function smallDownloadTest(session) {
       if (!isCurrentSession(session)) return;
       setPhase("Small object waterfall", "Measuring 10 KiB, 100 KiB, and 1 MiB object throughput.");
-      const result = await runSpeedWorker("small-download", "#dc2626", session);
+      const result = await runSpeedWorker("small-download", session);
       if (!isCurrentSession(session)) return;
       const waterfall = result.waterfall || [];
       const waterfallByLabel = new Map(waterfall.map((item) => [String(item.label), Number(item.stableMbps || 0).toFixed(2)]));
@@ -4451,14 +3716,14 @@
         await new Promise((resolve) => setTimeout(resolve, 120));
         if (!isCurrentSession(session)) return;
       }
-      const result = await runSpeedWorker("download", "#2563eb", session);
+      const result = await runSpeedWorker("download", session);
       if (!isCurrentSession(session)) return;
       showSpeedResult("download", result);
     }
     async function uploadTest(session) {
       if (!isCurrentSession(session)) return;
       setPhase("Upload", "1 s warm-up, then a 10 s window counted by the server.");
-      const result = await runSpeedWorker("upload", "#059669", session);
+      const result = await runSpeedWorker("upload", session);
       if (!isCurrentSession(session)) return;
       showSpeedResult("upload", result);
     }
@@ -4487,7 +3752,6 @@
       $("downloadMeta").textContent = "";
       $("uploadMeta").textContent = "";
       $("log").textContent = "";
-      state.points = [];
       state.latency = null;
       state.loss = null;
       $("download").textContent = "--";
@@ -4630,7 +3894,6 @@
     $("closeNodeDialog").addEventListener("click", () => $("nodeDialog").close());
     $("nodeSearch").addEventListener("input", renderNodeChoices);
     $("run").addEventListener("click", run);
-    drawChart();
     drawLatencyPlot([], []);
     drawSpeedCharts();
     if (typeof ResizeObserver !== "undefined") {
@@ -5330,83 +4593,6 @@
       return out.sort((a, b) => a.seq - b.seq);
     }
 
-    function selectTimelineWindow(samples, mode, options) {
-      if (!samples || !samples.length) return [];
-      if (mode === "full") return samples;
-      var now = performance.now();
-      if (mode === "last10s" || mode === "last30s" || mode === "last60s") {
-        var secs = mode === "last10s" ? 10 : mode === "last30s" ? 30 : 60;
-        var cutoff = now - secs * 1000;
-        return samples.filter(function(s) { return s.timestamp >= cutoff; });
-      }
-      if (mode === "spikeOnly") {
-        return samples.filter(function(s) { return s.isSpike; });
-      }
-      if (mode === "lossOnly") {
-        return samples.filter(function(s) { return s.isLost; });
-      }
-      return samples;
-    }
-
-    function bucketRttSamples(samples, widthPx) {
-      if (!samples || !samples.length || samples.length <= 1200) return samples;
-      var bucketSize = Math.ceil(samples.length / widthPx);
-      var result = [];
-      for (var i = 0; i < samples.length; i += bucketSize) {
-        var bucket = samples.slice(i, Math.min(i + bucketSize, samples.length));
-        var rtts = [];
-        for (var j = 0; j < bucket.length; j++) {
-          if (Number.isFinite(bucket[j].rtt)) rtts.push(bucket[j].rtt);
-        }
-        rtts.sort(function(a, b) { return a - b; });
-        var minVal = rtts.length ? rtts[0] : 0;
-        var maxVal = rtts.length ? rtts[rtts.length - 1] : 0;
-        var medIdx = Math.floor(rtts.length / 2);
-        var median = rtts.length ? rtts[medIdx] : 0;
-        var seq = bucket[0].seq;
-        result.push({ seq: seq, rtt: minVal, type: "min" });
-        result.push({ seq: seq + Math.floor(bucketSize / 2), rtt: median, type: "median" });
-        result.push({ seq: seq + bucketSize - 1, rtt: maxVal, type: "max" });
-      }
-      return result;
-    }
-
-    function computeLivePacketAccounting(snapshot, direction, planned) {
-      var sent = direction === "up" ? (snapshot.upSent || 0) : (snapshot.downSent || 0);
-      var received = direction === "up" ? (snapshot.upReceived || 0) : (snapshot.downReceived || 0);
-      var missing = Math.max(0, sent - received);
-      var late = direction === "up" ? (snapshot.upLateOver100 || 0) : (snapshot.downLateOver100 || 0);
-      var dropEq = direction === "up" ? (snapshot.upOver200 || 0) : (snapshot.downOver200 || 0);
-      var dup = direction === "up" ? (snapshot.upDuplicateCount || 0) : (snapshot.downDuplicateCount || 0);
-      var reorder = direction === "up" ? (snapshot.upReordered || 0) : (snapshot.downReordered || 0);
-      var localDel = direction === "up" ? (snapshot.upLocalDelayedSeqs ? snapshot.upLocalDelayedSeqs.size : 0) : (snapshot.downLocalDelayedSeqs ? snapshot.downLocalDelayedSeqs.size : 0);
-      var actualSent = sent;
-      var plannedTotal = planned || snapshot.plannedPackets || sent;
-      var acked = direction === "up" ? (snapshot.upReceived || 0) : (snapshot.downReceived || 0);
-      var netDropEq = Math.max(0, dropEq - localDel);
-      return {
-        plannedTotal: plannedTotal,
-        scheduled: actualSent,
-        actualSent: actualSent,
-        received: received,
-        acked: acked,
-        missing: missing,
-        lateOver100: late,
-        dropEquivalentOver200: dropEq,
-        networkDropEquivalent: netDropEq,
-        duplicate: dup,
-        reordered: reorder,
-        localDelayed: localDel,
-        missingRate: actualSent ? missing / actualSent : 0,
-        lateRate: actualSent ? late / actualSent : 0,
-        dropEquivalentRate: actualSent ? dropEq / actualSent : 0,
-        networkDropEquivalentRate: actualSent ? netDropEq / actualSent : 0,
-        duplicateRate: (received + dup) ? dup / (received + dup) : 0,
-        reorderRate: actualSent ? reorder / actualSent : 0,
-        localDelayedRate: received ? localDel / received : 0,
-      };
-    }
-
     function buildLiveStabilityAnalysis(snapshot, packetIntervalMs, rate, final, planned) {
       const gracePackets = final ? 0 : Math.max(3, Math.ceil(rate * 0.5));
 
@@ -5484,41 +4670,6 @@
 
       $("stUpSampleDensity").textContent = densityText(liveSnapshot.upSent, liveSnapshot.upReceived);
       $("stDownSampleDensity").textContent = densityText(liveSnapshot.downSent, liveSnapshot.downReceived);
-    }
-
-    function renderPacketAccounting(dir, accounting) {
-      var prefix = "st" + (dir === "up" ? "Up" : "Down") + "Pkt";
-      if (!accounting) {
-        var fields = ["Planned","Scheduled","ActualSent","Received","Acked","Missing","Late","DropEq","NetDrop","Duplicate","Reordered","LocalDelay"];
-        fields.forEach(function(f) { var el = $(prefix + f); if (el) el.textContent = "--"; });
-        var rateFields = ["MissingRate","LateRate","DropEqRate","NetDropRate","DuplicateRate","ReorderRate","LocalDelayRate"];
-        rateFields.forEach(function(f) { var el = $(prefix + f); if (el) el.textContent = "--"; });
-        return;
-      }
-      function fmtCount(v) { return v == null ? "--" : String(v); }
-      function fmtRate(num, den) {
-        if (!den || !Number.isFinite(num)) return "--";
-        return num + " / " + den + " (" + (num / den * 100).toFixed(2) + "%)";
-      }
-      $(prefix + "Planned").textContent = fmtCount(accounting.plannedTotal != null ? accounting.plannedTotal : accounting.planned);
-      $(prefix + "ActualSent").textContent = fmtCount(accounting.actualSent);
-      $(prefix + "Scheduled").textContent = fmtCount(accounting.scheduled);
-      $(prefix + "Received").textContent = fmtCount(accounting.received);
-      $(prefix + "Acked").textContent = fmtCount(accounting.acked);
-      $(prefix + "Missing").textContent = fmtCount(accounting.missing);
-      $(prefix + "MissingRate").textContent = fmtRate(accounting.missing, accounting.actualSent);
-      $(prefix + "Late").textContent = fmtCount(accounting.lateOver100);
-      $(prefix + "LateRate").textContent = fmtRate(accounting.lateOver100, accounting.actualSent);
-      $(prefix + "DropEq").textContent = fmtCount(accounting.dropEquivalentOver200);
-      $(prefix + "DropEqRate").textContent = fmtRate(accounting.dropEquivalentOver200, accounting.actualSent);
-      $(prefix + "NetDrop").textContent = fmtCount(accounting.networkDropEquivalent);
-      $(prefix + "NetDropRate").textContent = fmtRate(accounting.networkDropEquivalent, accounting.actualSent);
-      $(prefix + "Duplicate").textContent = fmtCount(accounting.duplicate);
-      $(prefix + "DuplicateRate").textContent = fmtRate(accounting.duplicate, accounting.received + accounting.duplicate);
-      $(prefix + "Reordered").textContent = fmtCount(accounting.reordered);
-      $(prefix + "ReorderRate").textContent = fmtRate(accounting.reordered, accounting.actualSent);
-      $(prefix + "LocalDelay").textContent = fmtCount(accounting.localDelayed);
-      $(prefix + "LocalDelayRate").textContent = fmtRate(accounting.localDelayed, accounting.received);
     }
 
     const updateStabilityStats = function(dir, spikes, loss, planned, rttSeqs, snapshot) {
