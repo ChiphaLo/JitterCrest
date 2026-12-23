@@ -4,43 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>JitterCrest — Network Quality</title>
-  <meta name="theme-color" content="#f8f4ec" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1d1915" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1">
   <script nonce="__CSP_NONCE__" id="nodeConfig" type="application/json">__NODE_CONFIG__</script>
   <style nonce="__CSP_NONCE__">
     @font-face { font-family: "JitterCrest Sans"; font-style: normal; font-weight: 400; src: local("PingFang SC Regular"), local("PingFangSC-Regular"), local("Microsoft YaHei"), local("MicrosoftYaHei"); }
     @font-face { font-family: "JitterCrest Sans"; font-style: normal; font-weight: 700; src: local("PingFang SC Medium"), local("PingFangSC-Medium"), local("Microsoft YaHei Bold"), local("MicrosoftYaHei-Bold"); }
 
-    /* Design tokens. Warm ivory / umber palette in OKLCH; every text pair below
+    /* Design tokens. Neutral palette on a pure white base; every text pair
        meets WCAG AA (4.5:1) on --background, --surface and --surface-sunken.
-       Upload is always --series-up and download always --series-down. */
+       Upload is always --series-up (blue) and download --series-down (green). */
     :root {
       color-scheme: light dark;
-      --background: oklch(97.2% 0.010 85);
-      --surface: oklch(99.3% 0.004 85);
-      --surface-sunken: oklch(95.0% 0.013 82);
-      --line: oklch(28% 0.020 60 / 0.12);
-      --line-strong: oklch(28% 0.020 60 / 0.22);
-      --text-primary: oklch(25% 0.020 55);
-      --text-secondary: oklch(43% 0.022 60);
-      --text-tertiary: oklch(49% 0.020 62);
-      --accent: oklch(46% 0.080 50);
-      --accent-hover: oklch(41% 0.080 50);
-      --on-accent: oklch(99% 0.004 85);
-      --series-up: oklch(52% 0.100 55);
-      --series-down: oklch(52% 0.065 205);
-      --success: oklch(58% 0.090 150);
-      --success-text: oklch(45% 0.080 150);
-      --warning: oklch(64% 0.120 72);
-      --warning-text: oklch(46% 0.090 65);
-      --danger: oklch(50% 0.130 30);
-      --notice: oklch(48% 0.070 320);
-      --chart-grid: oklch(28% 0.020 60 / 0.10);
-      --chart-label: oklch(43% 0.022 60);
-      --chart-baseline: oklch(52% 0.065 205);
-      --chart-spike: oklch(60% 0.120 68);
-      --chart-severe: oklch(53% 0.150 30);
+      --background: #ffffff;
+      --surface: #ffffff;
+      --surface-sunken: #f2f2f4;
+      --line: rgba(0, 0, 0, 0.09);
+      --line-strong: rgba(0, 0, 0, 0.16);
+      --text-primary: #1d1d1f;
+      --text-secondary: #5e5e63;
+      --text-tertiary: #6b6b70;
+      --accent: #3d6aa8;
+      --accent-hover: #345b91;
+      --on-accent: #ffffff;
+      --series-up: #3f6eae;
+      --series-down: #357443;
+      --success: #4f9a5c;
+      --success-text: #357443;
+      --warning: #c08528;
+      --warning-text: #86560f;
+      --danger: #b0473a;
+      --notice: #69447d;
+      --chart-grid: rgba(29, 29, 31, 0.10);
+      --chart-label: #5e5e63;
+      --chart-baseline: #3d6aa8;
+      --chart-spike: #b47719;
+      --chart-severe: #b5422f;
       --radius-card: 8px;
       --radius-control: 6px;
       --app-font: "JitterCrest Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans", sans-serif;
@@ -52,30 +52,30 @@
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --background: oklch(19% 0.008 60);
-        --surface: oklch(23% 0.010 60);
-        --surface-sunken: oklch(27% 0.012 60);
-        --line: oklch(94% 0.010 85 / 0.10);
-        --line-strong: oklch(94% 0.010 85 / 0.20);
-        --text-primary: oklch(94% 0.010 85);
-        --text-secondary: oklch(80% 0.016 80);
-        --text-tertiary: oklch(72% 0.016 75);
-        --accent: oklch(78% 0.085 70);
-        --accent-hover: oklch(83% 0.085 70);
-        --on-accent: oklch(22% 0.020 55);
-        --series-up: oklch(76% 0.100 65);
-        --series-down: oklch(74% 0.070 200);
-        --success: oklch(72% 0.090 150);
-        --success-text: oklch(78% 0.090 150);
-        --warning: oklch(82% 0.110 85);
-        --warning-text: oklch(84% 0.100 85);
-        --danger: oklch(70% 0.120 30);
-        --notice: oklch(74% 0.070 320);
-        --chart-grid: oklch(94% 0.010 85 / 0.12);
-        --chart-label: oklch(80% 0.016 80);
-        --chart-baseline: oklch(74% 0.070 200);
-        --chart-spike: oklch(80% 0.120 80);
-        --chart-severe: oklch(68% 0.140 30);
+        --background: #000000;
+        --surface: #1c1c1e;
+        --surface-sunken: #2c2c2e;
+        --line: rgba(255, 255, 255, 0.10);
+        --line-strong: rgba(255, 255, 255, 0.18);
+        --text-primary: #f5f5f7;
+        --text-secondary: #b4b4b9;
+        --text-tertiary: #a1a1a6;
+        --accent: #6f9bd6;
+        --accent-hover: #86acdf;
+        --on-accent: #0b0b0c;
+        --series-up: #76a1db;
+        --series-down: #86c68d;
+        --success: #82c289;
+        --success-text: #86c68d;
+        --warning: #ecd994;
+        --warning-text: #ecd994;
+        --danger: #e0897d;
+        --notice: #a97cc3;
+        --chart-grid: rgba(255, 255, 255, 0.13);
+        --chart-label: #b4b4b9;
+        --chart-baseline: #6f9bd6;
+        --chart-spike: #e8c46f;
+        --chart-severe: #e0796b;
       }
     }
 
@@ -140,18 +140,18 @@
     .metric > h2 { margin-bottom: 20px; }
 
     /* Status bar: persistent top-level actions */
-    .status { position: sticky; top: 12px; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: center; padding: 14px 18px; background: color-mix(in oklch, var(--surface) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .status { position: sticky; top: 12px; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: center; padding: 14px 18px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
     .status-text { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .status-copy { display: grid; gap: 1px; min-width: 0; }
     .status-copy strong { font-size: 15px; }
     .status-copy span { color: var(--text-secondary); font-size: 13px; }
     .node-path-notice { color: var(--warning-text) !important; font-weight: 700; }
     .node-path-notice:empty { display: none; }
-    .connection-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 4px color-mix(in oklch, var(--warning) 20%, transparent); }
-    .connection-dot[data-state="ready"], .connection-dot[data-state="complete"] { background: var(--success); box-shadow: 0 0 0 4px color-mix(in oklch, var(--success) 20%, transparent); }
-    .connection-dot[data-state="running"] { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in oklch, var(--accent) 20%, transparent); animation: status-pulse 1.6s ease-in-out infinite; }
-    .connection-dot[data-state="error"] { background: var(--danger); box-shadow: 0 0 0 4px color-mix(in oklch, var(--danger) 20%, transparent); }
-    @keyframes status-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in oklch, var(--accent) 6%, transparent); } }
+    .connection-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warning) 20%, transparent); }
+    .connection-dot[data-state="ready"], .connection-dot[data-state="complete"] { background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 20%, transparent); }
+    .connection-dot[data-state="running"] { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); animation: status-pulse 1.6s ease-in-out infinite; }
+    .connection-dot[data-state="error"] { background: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 20%, transparent); }
+    @keyframes status-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent); } }
     .node-select { display: flex; align-items: center; gap: 8px; }
     #nodeSelect { min-width: 180px; display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; border-color: var(--line-strong); background: var(--surface); color: var(--text-primary); font-weight: 700; }
     #nodeSelect:hover { background: var(--surface-sunken); }
@@ -173,7 +173,7 @@
     .journey-step[data-state="error"]::before { border-color: var(--danger); background: var(--danger); }
 
     /* RTT */
-    .rtt-incomplete-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 4px; background: color-mix(in oklch, var(--warning) 18%, transparent); color: var(--warning-text); font-size: 12px; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
+    .rtt-incomplete-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 4px; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-text); font-size: 12px; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
     .rtt-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .rtt-main { padding: 20px 22px; border-left: 3px solid var(--series-up); border-radius: 0 var(--radius-control) var(--radius-control) 0; background: var(--surface-sunken); min-width: 0; }
     .rtt-main.down { border-left-color: var(--series-down); }
@@ -195,7 +195,7 @@
     /* Small objects */
     .waterfall-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
     .waterfall-stat { min-width: 0; padding: 16px 18px; border-radius: var(--radius-control); background: var(--surface-sunken); }
-    .waterfall-stat.primary { box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--accent) 45%, transparent); }
+    .waterfall-stat.primary { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
     .waterfall-stat label { display: block; }
     .waterfall-stat b { display: inline-block; margin-top: 6px; font-size: clamp(28px, 3vw, 38px); line-height: 1.05; letter-spacing: -.03em; }
 
@@ -222,7 +222,7 @@
     .loss-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 24px 24px 0; }
     .loss-head h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; }
     .loss-count { padding: 4px 10px; border-radius: 4px; background: var(--surface-sunken); color: var(--text-secondary); font-size: 13px; font-weight: 700; }
-    .stability-error-details { margin: 16px 24px 0; padding: 10px 12px; border-left: 3px solid var(--warning); border-radius: 0 4px 4px 0; background: color-mix(in oklch, var(--warning) 10%, transparent); color: var(--text-secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+    .stability-error-details { margin: 16px 24px 0; padding: 10px 12px; border-left: 3px solid var(--warning); border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--warning) 10%, transparent); color: var(--text-secondary); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
     .stability-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 16px 24px 20px; border-bottom: 1px solid var(--line); }
     .stability-toolbar-group, .stability-toolbar-actions { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
     .stability-toolbar-field { display: flex; align-items: center; gap: 8px; }
@@ -263,7 +263,7 @@
 
     /* Server picker */
     #nodeDialog { width: min(520px, calc(100vw - 24px)); max-height: 85vh; padding: 22px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); color: var(--text-primary); }
-    #nodeDialog::backdrop { background: oklch(20% 0.010 60 / 0.45); }
+    #nodeDialog::backdrop { background: rgba(20, 22, 25, 0.45); }
     .node-dialog-head, .node-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .node-dialog-head h2 { font-size: 19px; }
     .node-dialog-head button { min-width: 40px; padding: 0; border-color: var(--line-strong); background: var(--surface); color: var(--text-secondary); font-size: 20px; font-weight: 400; }
@@ -272,7 +272,7 @@
     #nodeChoices { display: grid; gap: 6px; }
     .node-choice { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; text-align: left; border-color: var(--line); background: var(--surface); color: var(--text-primary); }
     .node-choice:hover { background: var(--surface-sunken); }
-    .node-choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 8%, var(--surface)); }
+    .node-choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
     .node-choice > span:first-child { min-width: 0; }
     .node-choice strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
     .node-kind { flex: none; padding: 3px 8px; border-radius: 4px; background: var(--surface-sunken); color: var(--text-secondary); font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -1889,8 +1889,8 @@
       const container = $("latencyPlot");
       drawLatencyPlot.last = [upSamples, downSamples];
       const theme = {
-        up: uiColor("--series-up", "#94582a"),
-        down: uiColor("--series-down", "#35747b"),
+        up: uiColor("--series-up", "#3f6eae"),
+        down: uiColor("--series-down", "#357443"),
         grid: uiColor("--chart-grid", "#e5e5ea"),
         label: uiColor("--chart-label", "#6e6e73"),
         marker: uiColor("--text-tertiary", "#86868b"),
@@ -5168,7 +5168,7 @@
         baseline: uiColor("--chart-baseline", "#5682c1"),
         spike: uiColor("--chart-spike", "#ddae7c"),
         severe: uiColor("--chart-severe", "#ce7367"),
-        halo: uiColor("--surface-sunken", "#f2ece2"),
+        halo: uiColor("--surface-sunken", "#f2f2f4"),
       };
       const metrics = syncStabilityCanvas(canvas);
       const w = metrics.width;
