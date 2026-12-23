@@ -8,7 +8,8 @@
   <style nonce="__CSP_NONCE__">
     @font-face { font-family: "JitterCrest Sans"; font-style: normal; font-weight: 400; src: local("PingFang SC Regular"), local("PingFangSC-Regular"), local("Microsoft YaHei"), local("MicrosoftYaHei"); }
     @font-face { font-family: "JitterCrest Sans"; font-style: normal; font-weight: 700; src: local("PingFang SC Medium"), local("PingFangSC-Medium"), local("Microsoft YaHei Bold"), local("MicrosoftYaHei-Bold"); }
-    :root { color-scheme: light; --background: #f5f5f7; --surface: #ffffff; --surface-secondary: #f0f0f2; --text-primary: #1d1d1f; --text-secondary: #6e6e73; --text-tertiary: #86868b; --separator: rgba(0, 0, 0, 0.08); --accent: #5682c1; --success: #537b5b; --danger: #a15e5c; --radius-card: 6px; --radius-control: 4px; font-family: "JitterCrest Sans", "PingFang SC", "Microsoft YaHei", sans-serif; font-synthesis: none; color: var(--text-primary); background: var(--background); }
+    :root { color-scheme: light dark; --background: oklch(97.2% 0.010 85); --surface: oklch(99.3% 0.004 85); --surface-secondary: oklch(95.0% 0.013 82); --text-primary: oklch(25% 0.020 55); --text-secondary: oklch(43% 0.022 60); --text-tertiary: oklch(49% 0.020 62); --separator: oklch(28% 0.020 60 / 0.16); --accent: oklch(46% 0.080 50); --on-accent: oklch(99% 0.004 85); --success: oklch(45% 0.080 150); --danger: oklch(50% 0.130 30); --radius-card: 8px; --radius-control: 6px; font-family: "JitterCrest Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-synthesis: none; color: var(--text-primary); background: var(--background); }
+    @media (prefers-color-scheme: dark) { :root { --background: oklch(19% 0.008 60); --surface: oklch(23% 0.010 60); --surface-secondary: oklch(27% 0.012 60); --text-primary: oklch(94% 0.010 85); --text-secondary: oklch(80% 0.016 80); --text-tertiary: oklch(72% 0.016 75); --separator: oklch(94% 0.010 85 / 0.14); --accent: oklch(78% 0.085 70); --on-accent: oklch(22% 0.020 55); --success: oklch(78% 0.090 150); --danger: oklch(70% 0.120 30); } }
     * { box-sizing: border-box; }
     body { margin: 0; }
     main { max-width: 1120px; margin: auto; padding: 36px 24px 64px; }
@@ -19,13 +20,13 @@
     h2 { font-size: 20px; font-weight: 700; margin: 0; }
     p { color: var(--text-secondary); line-height: 1.6; }
     button, input, select, textarea { font: inherit; border-radius: var(--radius-control); }
-    button { min-height: 42px; border: 1px solid transparent; background: var(--accent); color: white; padding: 9px 17px; cursor: pointer; }
+    button { min-height: 42px; border: 1px solid transparent; background: var(--accent); color: var(--on-accent); padding: 9px 17px; cursor: pointer; }
     button:hover { filter: brightness(.94); }
     button:disabled { opacity: .5; cursor: wait; }
     button.secondary { color: var(--text-primary); background: var(--surface-secondary); border-color: var(--separator); }
     button.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
     input, select, textarea { border: 1px solid var(--separator); padding: 11px 12px; background: var(--surface); color: inherit; width: 100%; min-height: 44px; }
-    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     [hidden] { display: none !important; }
     .login { width: min(100%, 440px); margin: 80px auto; background: var(--surface); border: 1px solid var(--separator); padding: 32px; border-radius: var(--radius-card); }
     .login button { width: 100%; margin-top: 20px; }
@@ -47,7 +48,7 @@
     .actions input { max-width: 260px; margin-right: auto; }
     .empty { text-align: center; padding: 50px; background: var(--surface); border: 1px solid var(--separator); border-radius: var(--radius-card); color: var(--text-tertiary); }
     dialog { width: min(580px, calc(100vw - 28px)); padding: 28px; border: 1px solid var(--separator); border-radius: var(--radius-card); max-height: 90vh; overflow: auto; color: inherit; background: var(--surface); }
-    dialog::backdrop { background: rgba(20, 22, 25, 0.45); }
+    dialog::backdrop { background: oklch(20% 0.010 60 / 0.45); }
     .dialog-head button { background: var(--surface-secondary); border-color: var(--separator); color: var(--text-secondary); min-width: 42px; padding: 6px; }
     .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     textarea { resize: vertical; font-size: 12px; line-height: 1.6; min-height: 180px; }
@@ -97,7 +98,8 @@
   function logout() { token = ""; nodes = []; $("nodeList").replaceChildren(); $("command").value = ""; $("joinKey").textContent = ""; $("commandDialog").close(); $("createDialog").close(); $("dashboard").hidden = true; $("logout").hidden = true; $("login").hidden = false; }
   async function api(path, body) {
     const response = await fetch(path, {method:body ? "POST" : "GET", cache:"no-store", credentials:"omit", signal:AbortSignal.timeout(15000), headers:{"Authorization":"Bearer " + token, "Content-Type":"application/json"}, ...(body ? {body:JSON.stringify(body)} : {})});
-    const result = await response.json();
+    // A proxy error page is not JSON; report the HTTP status instead of a parse error.
+    const result = await response.json().catch(() => ({error: "请求失败 (HTTP " + response.status + ")"}));
     if (response.status === 401) logout();
     if (!response.ok) throw new Error(result.error || "请求失败");
     return result;
@@ -120,7 +122,7 @@
       const identity = document.createElement("div"); identity.className = "identity";
       const title = document.createElement("strong"); title.textContent = node.label;
       const address = document.createElement("span"); address.className = "address"; address.textContent = node.id + " · " + (node.base || "主端") + " · " + (node.role === "probe" ? "仅探针" : "测速 + 探针");
-      identity.append(title,address); const badge = document.createElement("span"); badge.className = "badge"; badge.dataset.status = node.status; badge.textContent = (node.enabled ? "" : "已停用 · ") + statusNames[node.status]; head.append(identity,badge);
+      identity.append(title,address); const badge = document.createElement("span"); badge.className = "badge"; badge.dataset.status = node.status; badge.textContent = (node.enabled ? "" : "已停用 · ") + (statusNames[node.status] || node.status || "未知"); head.append(identity,badge);
       const actions = document.createElement("div"); actions.className = "actions";
       const name = document.createElement("input"); name.value = node.label; name.maxLength = 80; name.setAttribute("aria-label",node.id + " 显示名称");
       const save = document.createElement("button"); save.textContent = "保存名称"; save.className = "secondary";
