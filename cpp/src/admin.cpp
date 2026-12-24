@@ -135,6 +135,7 @@ NodeAdmin::NodeAdmin(const Config &cfg)
         if (state_.value("version", 0) != 1 || !state_.at("nodes").is_array() ||
             state_["nodes"].size() > 64)
             throw std::runtime_error("invalid node registry");
+        normalize_node_ids(state_["nodes"]);
     } else {
         std::filesystem::create_directories(file_.parent_path());
         std::filesystem::permissions(file_.parent_path(), std::filesystem::perms::owner_all);

@@ -65,6 +65,8 @@ struct Config {
     [[nodiscard]] static Config from_environment(const Environment &get);
     [[nodiscard]] static Config load();
 };
+// Rewrites numeric node ids as text, the form URLs, admin requests and lookups use.
+void normalize_node_ids(Json &nodes);
 [[nodiscard]] std::string_view trim_text(std::string_view value);
 [[nodiscard]] std::vector<std::string> split_words(std::string_view value);
 } // namespace speedtest

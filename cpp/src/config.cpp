@@ -60,6 +60,15 @@ std::set<std::string> csv(std::string_view text) {
     return result;
 }
 } // namespace
+void normalize_node_ids(Json &nodes) {
+    for (auto &node : nodes) {
+        if (!node.is_object())
+            continue;
+        const auto id = node.find("id");
+        if (id != node.end() && id->is_number())
+            *id = id->dump();
+    }
+}
 std::string_view trim_text(std::string_view value) {
     std::size_t start = 0, end = 0;
     while (start < value.size()) {
@@ -150,6 +159,7 @@ Config Config::from_environment(const Environment &get) {
     }
     if (nodes.is_array() && !nodes.empty())
         cfg.nodes = std::move(nodes);
+    normalize_node_ids(cfg.nodes);
     cfg.probe_only_id = get("SPEEDTEST_PROBE_ONLY_NODE_ID").value_or("probe-only");
     if (get("ENABLE_PROBE_ONLY_NODE") == "0")
         cfg.nodes.erase(std::remove_if(cfg.nodes.begin(), cfg.nodes.end(),
