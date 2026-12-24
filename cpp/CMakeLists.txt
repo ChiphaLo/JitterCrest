@@ -126,6 +126,11 @@ add_test(NAME bounded_client_info_provider COMMAND speedtest-client-info-test)
 add_executable(speedtest-admin-test tests/admin_test.cpp)
 target_link_libraries(speedtest-admin-test PRIVATE speedtest_http)
 add_test(NAME node_management_enrollment COMMAND speedtest-admin-test)
+# The agent source bundle carries no Python tests and serves no node list.
+if(SPEEDTEST_WEB_UI)
+  add_test(NAME numeric_node_id_startup COMMAND Python3::Interpreter
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/numeric_node_id_contract.py" --cpp $<TARGET_FILE:speedtest-cpp>)
+endif()
 add_executable(speedtest-edge-test tests/edge_test.cpp)
 target_link_libraries(speedtest-edge-test PRIVATE speedtest_http)
 add_test(NAME tls_http2_edge_relay COMMAND speedtest-edge-test)
