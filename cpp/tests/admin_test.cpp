@@ -92,6 +92,53 @@ int main() {
                               {{"id", "local"}, {"action", "delete"}})
                       .status == 400);
         }
+        {
+            // Numeric ids from the environment are managed by their text form.
+            const auto numeric_cfg = [&](const char *directory) {
+                auto result = speedtest::Config::from_environment(
+                    [](std::string_view name) -> std::optional<std::string> {
+                        if (name == "SPEEDTEST_NODES")
+                            return R"([{"id":"local","label":"Main","base":""},
+                                       {"id":7,"label":"Seven","base":"https://seven.example.com"}])";
+                        if (name == "SPEEDTEST_PROBE_ONLY_NODE_ID")
+                            return "7";
+                        return std::nullopt;
+                    });
+                result.admin_token = cfg.admin_token;
+                result.public_origin = cfg.public_origin;
+                result.admin_state = (folder / directory).string();
+                return result;
+            };
+            const auto manage = [&](speedtest::NodeAdmin &target, std::string_view path,
+                                    const Json &body) {
+                return target.handle(body.is_null() ? "GET" : "POST", path, cfg.admin_token,
+                                     cfg.public_origin, body);
+            };
+            speedtest::NodeAdmin numeric(numeric_cfg("numeric"));
+            const auto visible = numeric.public_nodes();
+            check(visible.size() == 2 && visible[0]["id"] == "local" && visible[1]["id"] == "7");
+            check(visible[0]["probeOnly"] == false && visible[1]["probeOnly"] == true);
+            auto duplicate = node;
+            duplicate["id"] = "7";
+            check(manage(numeric, "/api/admin/enrollments", duplicate).status == 400);
+            check(manage(numeric, "/api/admin/node",
+                         {{"id", "7"}, {"action", "update"}, {"label", "New"}, {"enabled", true}})
+                      .status == 200);
+            check(numeric.public_nodes()[1]["label"] == "New");
+
+            // A registry edited by hand may hold a number too.
+            const auto registry = folder / "numeric" / "nodes.json";
+            Json stored;
+            std::ifstream(registry) >> stored;
+            stored["nodes"][1]["id"] = 7;
+            std::ofstream(registry) << stored;
+            speedtest::NodeAdmin edited(numeric_cfg("numeric"));
+            check(edited.public_nodes()[1]["id"] == "7");
+            check(manage(edited, "/api/admin/nodes", nullptr).status == 200);
+            check(manage(edited, "/api/admin/node", {{"id", "7"}, {"action", "delete"}}).status ==
+                  200);
+            check(edited.public_nodes().size() == 1);
+        }
         std::ifstream input(folder / "nodes.json");
         const std::string disk((std::istreambuf_iterator<char>(input)), {});
         check(disk.find(join) == std::string::npos && disk.find(agent) == std::string::npos);

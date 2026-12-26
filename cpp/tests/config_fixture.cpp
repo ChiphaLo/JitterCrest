@@ -127,6 +127,27 @@ int main(int argc, char **argv) {
         for (const auto *value : {"", "1", "false", "00", " 0", "0 "})
             if (custom(value, true).nodes != nodes)
                 throw std::runtime_error("nonzero probe enable flag changed nodes");
+        // A numeric id means the same node as its text form everywhere after loading.
+        const auto numeric_ids = [](bool hide_probe) {
+            return speedtest::Config::from_environment(
+                       [&](std::string_view name) -> std::optional<std::string> {
+                           if (name == "SPEEDTEST_NODES")
+                               return R"([{"id":7,"base":""},{"id":-3},{"id":"07"},{"label":"none"},8])";
+                           if (name == "SPEEDTEST_PROBE_ONLY_NODE_ID")
+                               return "7";
+                           if (name == "ENABLE_PROBE_ONLY_NODE" && hide_probe)
+                               return "0";
+                           return std::nullopt;
+                       })
+                .nodes;
+        };
+        if (numeric_ids(false) !=
+            speedtest::parse_json(
+                R"([{"id":"7","base":""},{"id":"-3"},{"id":"07"},{"label":"none"},8])"))
+            throw std::runtime_error("numeric node ids were not normalized");
+        if (numeric_ids(true) !=
+            speedtest::parse_json(R"([{"id":"-3"},{"id":"07"},{"label":"none"},8])"))
+            throw std::runtime_error("numeric probe id was not hidden");
         std::cout << "configuration self-test passed\n";
         return 0;
     } catch (const std::exception &e) {
