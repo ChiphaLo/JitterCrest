@@ -59,7 +59,7 @@ def main():
                                    "SPEEDTEST_PUBLIC_ORIGIN": "https://localhost:1",
                                    "ALLOWED_ORIGINS": "https://localhost:1"})
         try:
-            for size in (17000, 200000):
+            for size in (17000, 200000, 3000000):
                 late_body(server.port, size)
             unfinished_body(server.port)
             assert request(server.port, "GET", "/health")["status"] == 200

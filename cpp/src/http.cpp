@@ -823,18 +823,15 @@ awaitable<void> Session::route() {
 }
 // Management responses close the connection. Closing with unread request data
 // resets it, and a reverse proxy still sending the body then reports 502 instead
-// of our response. Discard the rest first, bounded in time and size.
+// of our response. Discard the rest first, for at most two seconds.
 awaitable<void> Session::linger() {
     if (parser_->is_done() || !socket_.is_open())
         co_return;
     Error ignored;
     observe(socket_.shutdown(Tcp::socket::shutdown_send, ignored));
     arm_read(Clock::now() + std::chrono::seconds(2), true);
-    std::array<char, 16384> buffer{};
-    std::size_t discarded = 0;
     try {
-        while (!parser_->is_done() && discarded < std::size_t{1} << 20U)
-            discarded += co_await read_body(buffer);
+        co_await drain();
     } catch (const boost::system::system_error &) {
         // The client left or the time limit closed the socket; both end here.
     }
