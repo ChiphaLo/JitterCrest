@@ -1,5 +1,5 @@
 """Temporary probe: what a client gets when the server refuses an upload part-way."""
-import collections, json, os, subprocess, sys, tempfile, time
+import base64, collections, hashlib, json, os, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
@@ -72,20 +72,27 @@ def raw():
 
 
 def page():
+    pub = subprocess.check_output(["openssl", "x509", "-in", root / "cert.pem", "-pubkey", "-noout"])
+    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "der"], input=pub, check=True, capture_output=True).stdout
+    pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
     from playwright.sync_api import sync_playwright
     cases = [("stream limit 64 MiB", dict(MAX_STREAM_UPLOAD=str(64 * MIB), UPLOAD_BYTE_BUDGET_PER_IP=str(32 << 30)), 10, (1, 4)),
              ("byte budget 64 MiB", dict(UPLOAD_BYTE_BUDGET_PER_IP=str(64 * MIB)), 10, (1, 4)),
              ("default limits", {}, 2, (1,))]
     for name, extra, rounds, threads in cases:
         with stack(**extra) as (_, edge, h2), sync_playwright() as pw:
-            browser = pw.chromium.launch(args=["--disable-gpu"])
+            browser = pw.chromium.launch(args=["--disable-gpu", "--ignore-certificate-errors-spki-list=" + pin])
             for route, port in (("edge-h2", edge), ("caddy-h2", h2)):
                 for streams in threads:
                     shown, statuses = collections.Counter(), collections.Counter()
                     for _ in range(rounds):
-                        page = browser.new_page(ignore_https_errors=True)
+                        page = browser.new_page()
                         page.on("response", lambda r: "/upload-stream" in r.url and statuses.update([r.status]))
-                        page.goto(f"https://localhost:{port}/?testMode=webrtc-contract")
+                        for attempt in range(5):
+                            try:
+                                page.goto(f"https://localhost:{port}/?testMode=webrtc-contract"); break
+                            except Exception as e:
+                                print("GOTO", route, str(e).splitlines()[0], flush=True); time.sleep(1)
                         shown.update([page.evaluate("""async n => { document.querySelector('#speedThreads').value=String(n);
                           try { const r=await runSpeedWorker('upload'); return 'result '+(r.stable>1562?'over':'under')+' 1.56 Gbit/s, '+(r.totalBytes>2**31?'over':'under')+' 2 GiB'; }
                           catch(e) { return 'error shown: '+document.querySelector('#uploadMeta').textContent; } }""", streams)])

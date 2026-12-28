@@ -43,10 +43,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install playwright==1.66.1
           "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
-      - name: Probe requests
-        run: |
-          python3 cpp/tests/probe_upload.py "$RUNNER_TEMP/before" before raw
-          python3 cpp/tests/probe_upload.py "$RUNNER_TEMP/after" after raw
       - name: Probe page
         if: ${{ !cancelled() }}
         run: |
