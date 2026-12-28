@@ -40,6 +40,93 @@ jobs:
           python3 cpp/tests/test_staging_capacity.py
           python3 cpp/tests/benchmark_report_test.py
           python3 cpp/benchmarks/network_benchmark_test.py
+      - name: Collect the tested executable for the browser job
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested-binary"
+          cp "$(find build -name speedtest-cpp -type f)" "$RUNNER_TEMP/tested-binary/"
+          cp -L "$RUNNER_TEMP"/speedtest-native/install/lib/libdatachannel.so* "$RUNNER_TEMP/tested-binary/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speedtest-cpp-web-ui-${{ matrix.web_ui }}
+          path: ${{ runner.temp }}/tested-binary
+          if-no-files-found: error
+          retention-days: 3
+  # Real Chromium against the C++ executables built above. The archived Rust
+  # reference is not built here, so suites check their own absolute contracts.
+  # Every suite runs even if an earlier one fails, and any failure fails the job.
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: speedtest-cpp-web-ui-ON
+          path: ${{ runner.temp }}/ui
+      - uses: actions/download-artifact@v4
+        with:
+          name: speedtest-cpp-web-ui-OFF
+          path: ${{ runner.temp }}/agent
+      - name: Install Caddy, Playwright and Chromium
+        id: setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y caddy libnghttp2-14 libcurl4t64
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install playwright==1.60.0
+          "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
+          chmod +x "$RUNNER_TEMP/ui/speedtest-cpp" "$RUNNER_TEMP/agent/speedtest-cpp"
+          mkdir -p "$RUNNER_TEMP/browser-reports"
+          {
+            echo "UI=$RUNNER_TEMP/ui/speedtest-cpp"
+            echo "AGENT=$RUNNER_TEMP/agent/speedtest-cpp"
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ui"
+            echo "REPORTS=$RUNNER_TEMP/browser-reports"
+          } >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Frontend statistics
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/frontend_statistics_contract.py --cpp "$UI" --output "$REPORTS/frontend-statistics.json"
+      - name: Resource harness watchdog
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/test_rtc_resource_watchdog.py
+      - name: Native RTC wire, loss and frontend contracts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_contract.py --cpp "$UI" --output "$REPORTS/rtc.json"
+      - name: Native RTC shutdown
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_lifecycle.py --cpp "$UI" --output "$REPORTS/rtc-lifecycle.json"
+      - name: Native RTC late receipts
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_late_receipt_contract.py --cpp "$UI" --output "$REPORTS/rtc-late-receipt.json"
+      - name: Native RTC message size
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/native_message_cap_contract.py --cpp "$UI" --output "$REPORTS/rtc-message-cap.json"
+      - name: Native RTC recovery
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_recovery_contract.py --cpp "$UI" --output "$REPORTS/rtc-recovery.json"
+      - name: Native RTC resource limits
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_resource_contract.py --cpp "$UI" --output "$REPORTS/rtc-resource.json"
+      - name: Native RTC repeated remote close
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/rtc_close_repeat.py --binary "$UI" --output "$REPORTS/rtc-close-repeat.json"
+      - name: Local HTTP/TLS proxy
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/proxy_tls_contract.py --cpp "$UI" --caddy /usr/bin/caddy --output "$REPORTS/proxy-tls.json"
+      - name: Central UI with a separate agent
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/agent_tls_contract.py --cpp-ui "$UI" --cpp-agent "$AGENT" --caddy /usr/bin/caddy --output "$REPORTS/agent-tls.json"
+      - name: Node management and Docker enrollment
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/admin_integration.py --ui "$UI" --agent "$AGENT" --caddy /usr/bin/caddy --screenshots "$REPORTS/admin" --docker-socket /var/run/docker.sock
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        with:
+          name: browser-reports
+          path: ${{ runner.temp }}/browser-reports
+          retention-days: 7
   enrollment-image:
     runs-on: ubuntu-24.04
     steps:

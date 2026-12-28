@@ -18,7 +18,7 @@ from rtc_impaired_relay import ImpairedRelay
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cpp', type=Path, required=True)
-    parser.add_argument('--rust', type=Path, required=True)
+    parser.add_argument('--rust', type=Path, help='optional archived Rust binary to compare against')
     parser.add_argument('--rounds', type=int, choices=range(1, 6), default=2)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -36,6 +36,8 @@ def main():
             try:
                 for turn in range(args.rounds):
                     order = ['cpp','rust'] if turn % 2 == 0 else ['rust','cpp']
+                    if not args.rust:
+                        order = ['cpp']
                     for mode in ['delay','up-blackout']:
                         for backend in order:
                             row = dict(round=turn+1,mode=mode,backend=backend,passed=False)
@@ -99,7 +101,7 @@ def main():
                                 args.output.write_text(json.dumps(report,indent=2)+'\n')
             finally:
                 browser.close()
-        report['passed'] = len(report['cases'])==args.rounds*4 and all(row['passed'] for row in report['cases'])
+        report['passed'] = len(report['cases'])==args.rounds*2*(2 if args.rust else 1) and all(row['passed'] for row in report['cases'])
     finally:
         args.output.write_text(json.dumps(report,indent=2)+'\n')
     if not report['passed']:

@@ -162,7 +162,7 @@ def run(binary, caddy, template, browser_type, folder, cert, key, pin, label):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--cpp", type=Path, required=True)
-    p.add_argument("--rust", type=Path, required=True)
+    p.add_argument("--rust", type=Path, help="optional archived Rust binary to compare against")
     p.add_argument("--caddy", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     args = p.parse_args()
@@ -180,11 +180,12 @@ if __name__ == "__main__":
         pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
         try:
             with sync_playwright() as playwright:
-                for label, binary in [("rust", args.rust), ("cpp", args.cpp)]:
+                for label, binary in ([("rust", args.rust)] if args.rust else []) + [("cpp", args.cpp)]:
                     print(f"START local HTTP/TLS/browser {label}", flush=True)
                     results[label] = run(binary, args.caddy, template, playwright.chromium, folder, cert, key, pin, label)
                     print(f"PASS local HTTP/TLS/browser {label}", flush=True)
-            assert results["rust"] == results["cpp"], results
+            if args.rust:
+                assert results["rust"] == results["cpp"], results
         except BaseException as error:
             args.output.write_text(json.dumps(dict(passed=False, results=results, error=str(error)), indent=2)+"\n")
             raise

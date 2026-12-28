@@ -270,22 +270,24 @@ def run(binary, browser, output, label):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    for name in ["cpp", "rust", "output"]:
+    for name in ["cpp", "output"]:
         p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--rust", type=Path, help="optional archived Rust binary to compare against")
     args = p.parse_args()
     protected = [Path(__file__), Path(__file__).with_name("rtc_resource_client.py"),
-                 Path(__file__).with_name("http_contract.py"), args.cpp, args.rust]
+                 Path(__file__).with_name("http_contract.py"), args.cpp] + ([args.rust] if args.rust else [])
     identities = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in protected}
     results = {}
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=["--disable-gpu", "--disable-features=WebRtcHideLocalIpsWithMdns"])
             try:
-                for label, binary in [("rust", args.rust), ("cpp", args.cpp)]:
+                for label, binary in ([("rust", args.rust)] if args.rust else []) + [("cpp", args.cpp)]:
                     results[label] = run(binary, browser, args.output, label)
             finally:
                 browser.close()
-        assert results["rust"]["contracts"] == results["cpp"]["contracts"], results
+        if args.rust:
+            assert results["rust"]["contracts"] == results["cpp"]["contracts"], results
         assert all(hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest for path, digest in identities.items())
     except BaseException as error:
         args.output.write_text(json.dumps(dict(passed=False, results=results, error_type=type(error).__name__, error=str(error)), indent=2) + "\n")

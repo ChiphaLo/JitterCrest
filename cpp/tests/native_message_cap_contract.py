@@ -36,7 +36,7 @@ CLIENT = WIRE_CLIENT.replace('async closeAll(){', CAPS+'async closeAll(){')
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cpp',type=Path,required=True)
-    p.add_argument('--rust',type=Path,required=True)
+    p.add_argument('--rust',type=Path,help='optional archived Rust binary to compare against')
     p.add_argument('--output',type=Path,required=True)
     a = p.parse_args()
     report = dict(passed=False,backends={},message_bytes=65536,application_control_limit=65536,frontend_source_unchanged=True)
@@ -44,7 +44,7 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True,args=['--disable-gpu','--disable-features=WebRtcHideLocalIpsWithMdns'])
             try:
-                for name,binary in [('rust',a.rust),('cpp',a.cpp)]:
+                for name,binary in ([('rust',a.rust)] if a.rust else [])+[('cpp',a.cpp)]:
                     row = dict(passed=False)
                     report['backends'][name] = row
                     # Explicitly opt BOTH fixtures into the legal 64 KiB app
