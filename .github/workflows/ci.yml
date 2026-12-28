@@ -128,7 +128,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           # The enrollment installer refuses to run without root.
-          sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH,LD_LIBRARY_PATH "$(command -v python3)" cpp/tests/admin_integration.py --ui "$UI" --agent "$AGENT" --caddy /usr/bin/caddy --screenshots "$REPORTS/admin" --docker-socket /var/run/docker.sock
+          sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" "$(command -v python3)" cpp/tests/admin_integration.py --ui "$UI" --agent "$AGENT" --caddy /usr/bin/caddy --screenshots "$REPORTS/admin" --docker-socket /var/run/docker.sock
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         with:
