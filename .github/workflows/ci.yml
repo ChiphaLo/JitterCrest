@@ -31,13 +31,24 @@ jobs:
           -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/speedtest-native/install"
           -DSPEEDTEST_WEB_UI=${{ matrix.web_ui }}
       - run: cmake --build build --parallel 2
-      - name: Probe
+      - name: Prepare probe
         run: |
-          sudo apt-get install -y caddy
-          sudo systemctl stop caddy
           binary="$(find build -name speedtest-cpp -type f)"
           cp "$binary" "$RUNNER_TEMP/before"
-          git apply linger.patch
+          git apply candidate.patch
           cmake --build build --parallel 4
-          python3 cpp/tests/probe_413.py "$RUNNER_TEMP/before" before
-          python3 cpp/tests/probe_413.py "$binary" after
+          cp "$binary" "$RUNNER_TEMP/after"
+          sudo apt-get install -y caddy
+          sudo systemctl stop caddy
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install playwright==1.66.1
+          "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
+      - name: Probe requests
+        run: |
+          python3 cpp/tests/probe_upload.py "$RUNNER_TEMP/before" before raw
+          python3 cpp/tests/probe_upload.py "$RUNNER_TEMP/after" after raw
+      - name: Probe page
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" cpp/tests/probe_upload.py "$RUNNER_TEMP/before" before page
+          "$RUNNER_TEMP/venv/bin/python" cpp/tests/probe_upload.py "$RUNNER_TEMP/after" after page
