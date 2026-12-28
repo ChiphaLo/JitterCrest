@@ -35,4 +35,9 @@ jobs:
         run: |
           sudo apt-get install -y caddy
           sudo systemctl stop caddy
-          python3 cpp/tests/probe_413.py "$(find build -name speedtest-cpp -type f)"
+          binary="$(find build -name speedtest-cpp -type f)"
+          cp "$binary" "$RUNNER_TEMP/before"
+          git apply linger.patch
+          cmake --build build --parallel 4
+          python3 cpp/tests/probe_413.py "$RUNNER_TEMP/before" before
+          python3 cpp/tests/probe_413.py "$binary" after

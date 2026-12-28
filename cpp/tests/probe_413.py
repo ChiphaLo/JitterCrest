@@ -37,9 +37,9 @@ try:
             return type(e).__name__
         finally: c.close()
     for name, p in (("direct", port), ("caddy", proxy_port)):
-        for size in (100, 17000, 200000):
-            print("PROBE", name, size, dict(collections.Counter(once(p, size) for _ in range(1000))), flush=True)
+        for size in (100, 17000, 200000, 3000000):
+            print("PROBE", sys.argv[2], name, size, dict(collections.Counter(once(p, size) for _ in range(1000 if name == "direct" or size == 100 else 500 if size > 10**6 else 4000))), flush=True)
 finally:
     caddy.terminate(); caddy.wait(); server.terminate(); server.wait()
     errors = collections.Counter(l.split('"msg":"')[-1].split('"')[0] for l in (root / "caddy.log").read_text().splitlines() if '"level":"error"' in l)
-    print("CADDY", dict(errors.most_common(8)))
+    print("CADDY", sum(errors.values()))
