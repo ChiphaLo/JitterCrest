@@ -75,6 +75,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y caddy libboost-system1.83.0 libnghttp2-14 libcurl4t64
+          # Only the executable is needed; the packaged service would hold port 80,
+          # which the enrollment installer requires to be free.
+          sudo systemctl disable --now caddy
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install playwright==1.66.1
           "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
