@@ -9,7 +9,7 @@ root = Path(tempfile.mkdtemp())
 env = {k: v for k, v in os.environ.items() if not k.startswith(("SPEEDTEST_", "ALLOWED_", "TRUST"))}
 env.update(PORT=str(port), SPEEDTEST_HOST="127.0.0.1", SPEEDTEST_ADMIN_TOKEN="probe-administrator-token-" + "0" * 32,
            SPEEDTEST_ADMIN_STATE=str(root / "state"), SPEEDTEST_PUBLIC_ORIGIN="https://localhost:1",
-           ALLOWED_ORIGINS="https://localhost:1", RATE_MAX="1000000")
+           ALLOWED_ORIGINS="https://localhost:1", RATE_MAX="1000", TRUST_PROXY_HEADERS="1", TRUSTED_PROXY_IPS="127.0.0.1")
 server = subprocess.Popen([binary], env=env)
 (root / "Caddyfile").write_text("{\n admin off\n auto_https off\n}\n"
     f"http://127.0.0.1:{proxy_port} {{\n bind 127.0.0.1\n reverse_proxy 127.0.0.1:{port}\n}}\n")
@@ -23,11 +23,14 @@ try:
                 if request(p, "GET", "/health")["status"] == 200: break
             except OSError: pass
             time.sleep(.1)
+    serial = iter(range(10**9))
     def once(p, size):
+        n = next(serial)
         c = http.client.HTTPConnection("127.0.0.1", p, timeout=10)
         try:
             c.request("POST", "/api/enrollment/claim", b'{"padding":"' + b"x" * size + b'"}',
-                      {"Content-Type": "application/json", "Origin": "https://localhost:1"})
+                      {"Content-Type": "application/json", "Origin": "https://localhost:1",
+                       "X-Real-IP": f"198.18.{n // 250 % 250}.{n % 250 + 1}"})
             r = c.getresponse(); r.read()
             return str(r.status)
         except Exception as e:
