@@ -72,11 +72,15 @@ jobs:
         id: setup
         run: |
           sudo apt-get update
-          sudo apt-get install -y caddy libnghttp2-14 libcurl4t64
+          sudo apt-get install -y caddy libboost-system1.83.0 libnghttp2-14 libcurl4t64
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install playwright==1.60.0
           "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
           chmod +x "$RUNNER_TEMP/ui/speedtest-cpp" "$RUNNER_TEMP/agent/speedtest-cpp"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/ui"
+          for binary in "$RUNNER_TEMP/ui/speedtest-cpp" "$RUNNER_TEMP/agent/speedtest-cpp"; do
+            if ldd "$binary" | grep 'not found'; then exit 1; fi
+          done
           mkdir -p "$RUNNER_TEMP/browser-reports"
           {
             echo "UI=$RUNNER_TEMP/ui/speedtest-cpp"
