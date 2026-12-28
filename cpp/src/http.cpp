@@ -323,6 +323,7 @@ class Session : public std::enable_shared_from_this<Session> {
     awaitable<void> progress();
     awaitable<void> offer();
     awaitable<void> management();
+    awaitable<void> linger();
     awaitable<void> chunk(std::string_view data);
     awaitable<void> chunk_end();
     Response page();
@@ -756,6 +757,7 @@ awaitable<void> Session::route() {
         path_.starts_with("/api/admin/") || path_.starts_with("/api/enrollment/") ||
         path_ == "/enroll/agent.py" || path_ == "/enroll/source.tar.gz") {
         co_await management();
+        co_await linger();
         co_return;
     }
     const auto method = parser_->get().method();
@@ -818,6 +820,24 @@ awaitable<void> Session::route() {
     // their response. Parsing the next request waits for the owned drainer.
     if (consumes && !parser_->is_done() && !close_response_)
         start_drain();
+}
+// Management responses close the connection. Closing with unread request data
+// resets it, and a reverse proxy still sending the body then reports 502 instead
+// of our response. Discard the rest first, bounded in time and size.
+awaitable<void> Session::linger() {
+    if (parser_->is_done() || !socket_.is_open())
+        co_return;
+    Error ignored;
+    observe(socket_.shutdown(Tcp::socket::shutdown_send, ignored));
+    arm_read(Clock::now() + std::chrono::seconds(2), true);
+    std::array<char, 16384> buffer{};
+    std::size_t discarded = 0;
+    try {
+        while (!parser_->is_done() && discarded < std::size_t{1} << 20U)
+            discarded += co_await read_body(buffer);
+    } catch (const boost::system::system_error &) {
+        // The client left or the time limit closed the socket; both end here.
+    }
 }
 awaitable<void> Session::management() {
     close_response_ = true;
