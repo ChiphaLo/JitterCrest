@@ -58,6 +58,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../playwright-browsers
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -74,7 +76,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y caddy libboost-system1.83.0 libnghttp2-14 libcurl4t64
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install playwright==1.60.0
+          "$RUNNER_TEMP/venv/bin/pip" install playwright==1.66.1
           "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
           chmod +x "$RUNNER_TEMP/ui/speedtest-cpp" "$RUNNER_TEMP/agent/speedtest-cpp"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/ui"
@@ -124,7 +126,9 @@ jobs:
         run: python3 cpp/tests/agent_tls_contract.py --cpp-ui "$UI" --cpp-agent "$AGENT" --caddy /usr/bin/caddy --output "$REPORTS/agent-tls.json"
       - name: Node management and Docker enrollment
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 cpp/tests/admin_integration.py --ui "$UI" --agent "$AGENT" --caddy /usr/bin/caddy --screenshots "$REPORTS/admin" --docker-socket /var/run/docker.sock
+        run: |
+          # The enrollment installer refuses to run without root.
+          sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH,LD_LIBRARY_PATH "$(command -v python3)" cpp/tests/admin_integration.py --ui "$UI" --agent "$AGENT" --caddy /usr/bin/caddy --screenshots "$REPORTS/admin" --docker-socket /var/run/docker.sock
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         with:
