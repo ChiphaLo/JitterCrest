@@ -59,7 +59,7 @@ def curl_round():
 
 
 JS = """async ([kind, streams]) => { document.querySelector('#speedThreads').value = String(streams);
- if (kind === 'full') { await run(); return ['download', 'upload'].map(k => k + ': ' + document.querySelector('#' + k).textContent + ' Mbps | ' + document.querySelector('#' + k + 'Meta').textContent).join(' || '); }
+ if (kind === 'full') { while (state.speedLocks > 0) await new Promise(r => setTimeout(r, 100)); await run(); return ['download', 'upload'].map(k => k + ': ' + document.querySelector('#' + k).textContent + ' Mbps | ' + document.querySelector('#' + k + 'Meta').textContent).join(' || '); }
  try { const r = await runSpeedWorker(kind); return (r.stable / 1000).toFixed(2) + ' Gbit/s, ' + (r.totalBytes / 2 ** 30).toFixed(2) + ' GiB, complete=' + r.complete + ', window ' + r.ms.toFixed(0) + ' ms'; }
  catch (e) { return 'ERROR ' + document.querySelector('#' + kind + 'Meta').textContent; } }"""
 
@@ -68,7 +68,7 @@ def page_rounds(browser, kind, streams, rounds):
     page = browser.new_page()
     page.goto(f"https://{IP}:{EDGE}/?testMode=webrtc-contract")
     out = []
-    for _ in range(rounds): out.append(page.evaluate(JS, [kind, streams]))
+    for _ in range(rounds): out.append(page.evaluate(JS, [kind, streams])); print(page.locator('#log').text_content()[-300:].replace('\n', ' / '))
     page.close()
     return out
 
@@ -86,21 +86,8 @@ def show(name, results):
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--no-sandbox", "--disable-gpu", "--ignore-certificate-errors-spki-list=" + pin])
     print("Chromium", browser.version)
-    for mbit in (1500, 2000, 2500, 5000, 10000, 0):
+    for mbit in (2500, 5000):
         link(mbit)
-        for label, binary in (("before", before), ("after", after)):
-            name = f"{label} | link {mbit or 'unshaped'} Mbit/s |"
-            for n in range(2):
-                with server(binary): show(f"{name} curl h2 fresh server {n + 1}", [curl_round()])
-            for n in range(3):
-                with server(binary): show(f"{name} page 1 stream fresh server {n + 1}", page_rounds(browser, "upload", 1, 1))
-    link(2500)
-    for label, binary in (("before", before), ("after", after)):
-        with server(binary): show(f"{label} | link 2500 | page 1 stream, 4 in a row", page_rounds(browser, "upload", 1, 4))
-        with server(binary): show(f"{label} | link 2500 | page whole test, 2 in a row", page_rounds(browser, "full", 1, 2))
-        with server(binary): show(f"{label} | link 2500 | page 4 streams, 2 in a row", page_rounds(browser, "upload", 4, 2))
-    link(0)
-    for label, binary in (("before", before), ("after", after)):
-        with server(binary): show(f"{label} | unshaped | page 4 streams", page_rounds(browser, "upload", 4, 1))
-        with server(binary): show(f"{label} | unshaped | page whole test", page_rounds(browser, "full", 1, 1))
+        for label, binary, extra in (("before", before, {}), ("after", after, {}), ("after, download budget 32 GiB", after, {"DOWNLOAD_BYTE_BUDGET_PER_IP": str(32 << 30)})):
+            with server(binary, **extra): show(f"{label} | link {mbit} | whole test, 2 in a row", page_rounds(browser, "full", 1, 2))
     browser.close()
