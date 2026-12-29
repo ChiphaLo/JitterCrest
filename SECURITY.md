@@ -17,7 +17,9 @@ validated public UDP/NAT/firewall settings and remote SDP filtering. Private-RTC
 flags are for isolated tests only.
 
 Per-client rate, concurrency and byte limits apply to an IPv4 address or to an
-IPv6 /64, since one IPv6 client normally controls the whole prefix. Streaming
+IPv6 /64, since one IPv6 client normally controls the whole prefix. By default one
+client can upload 16 GiB and download 4 GiB per minute; lower
+`UPLOAD_BYTE_BUDGET_PER_IP` and `DOWNLOAD_BYTE_BUDGET_PER_IP` on metered nodes. Streaming
 downloads stop writing at their deadline plus five seconds even when the client
 stops reading, which releases their active slot. Remove origins of retired nodes
 from every node's `ALLOWED_ORIGINS`.
