@@ -9,6 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         web_ui: ['ON']
+        link: ['2500 4', '5000 3', '10000 2', '0 2']
     steps:
       - uses: actions/checkout@v4
       - name: Install C++ dependencies
@@ -44,4 +45,4 @@ jobs:
           nproc; lscpu | grep 'Model name'
       - name: Measure
         timeout-minutes: 40
-        run: sudo env PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" "$RUNNER_TEMP/venv/bin/python" cpp/tests/probe_fast.py "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+        run: sudo env PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" "$RUNNER_TEMP/venv/bin/python" cpp/tests/probe_fast.py "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" ${{ matrix.link }}

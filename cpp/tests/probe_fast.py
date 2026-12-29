@@ -5,6 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 before, after = sys.argv[1:3]
+MBIT, ROUNDS = map(int, sys.argv[3:5])
 IP, EDGE, PORT = "10.99.0.2", 8444, 3010
 root = Path(tempfile.mkdtemp())
 sh = lambda *a, **k: subprocess.run([str(x) for x in a], check=True, **k)
@@ -86,7 +87,7 @@ def show(name, results):
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--no-sandbox", "--disable-gpu", "--ignore-certificate-errors-spki-list=" + pin])
     print("Chromium", browser.version)
-    for mbit, rounds in ((2500, 4), (5000, 3), (10000, 2), (0, 2)):
+    for mbit, rounds in ((MBIT, ROUNDS),):
         link(mbit); time.sleep(3)
         for label, binary in (("before", before), ("after", after)):
             for n in range(2):
