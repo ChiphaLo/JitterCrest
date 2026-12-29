@@ -1,4 +1,4 @@
-"""Actual-process check: rejecting a management request early must not reset the connection.
+"""Actual-process check: refusing a request early must not reset the connection.
 
 A reverse proxy may still be sending the body when the 413 arrives. Closing with
 unread data resets the connection, and the proxy then reports 502 instead.
@@ -12,7 +12,11 @@ import time
 
 from http_contract import Server, raw_response, request
 
-CLAIM = b"POST /api/enrollment/claim HTTP/1.1\r\nHost: localhost\r\n"
+PATHS = ["/api/enrollment/claim", "/upload", "/upload-stream"]
+
+
+def head(path, size):
+    return f"POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {size}\r\n\r\n".encode()
 
 
 def rejected(stream):
@@ -20,10 +24,10 @@ def rejected(stream):
     assert reply and reply["status"] == 413 and reply["headers"]["connection"] == "close", reply
 
 
-def late_body(port, size):
+def late_body(port, path, size):
     """The rest of the body arrives after the server has already answered."""
     with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-        s.sendall(CLAIM + f"Content-Length: {size}\r\n\r\n".encode() + b"x" * 4000)
+        s.sendall(head(path, size) + b"x" * 4000)
         time.sleep(.2)
         for _ in range(2):
             s.sendall(b"x" * ((size - 4000) // 2))
@@ -33,10 +37,10 @@ def late_body(port, size):
         assert stream.read(1) == b""
 
 
-def unfinished_body(port):
+def unfinished_body(port, path):
     """A client that never finishes its body cannot hold the connection open."""
     with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-        s.sendall(CLAIM + b"Content-Length: 17000\r\n\r\nx")
+        s.sendall(head(path, 17000) + b"x" * 4000)
         started = time.monotonic()
         stream = s.makefile("rb")
         rejected(stream)
@@ -57,15 +61,18 @@ def main():
         server = Server(args.cpp, {"SPEEDTEST_ADMIN_TOKEN": "early-response-token-" + os.urandom(16).hex(),
                                    "SPEEDTEST_ADMIN_STATE": state,
                                    "SPEEDTEST_PUBLIC_ORIGIN": "https://localhost:1",
-                                   "ALLOWED_ORIGINS": "https://localhost:1"})
+                                   "ALLOWED_ORIGINS": "https://localhost:1",
+                                   "MAX_UPLOAD": "1024", "MAX_STREAM_UPLOAD": "1024"})
         try:
-            for size in (17000, 200000, 3000000):
-                late_body(server.port, size)
-            unfinished_body(server.port)
+            for path in PATHS:
+                for size in (17000, 200000, 3000000):
+                    late_body(server.port, path, size)
+                unfinished_body(server.port, path)
+                print("PASS", path, flush=True)
             assert request(server.port, "GET", "/health")["status"] == 200
         finally:
             server.close()
-    print("PASS early management rejections reach a client that is still sending")
+    print("PASS early refusals reach a client that is still sending")
 
 
 if __name__ == "__main__":
