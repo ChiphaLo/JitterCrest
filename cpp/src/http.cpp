@@ -818,12 +818,17 @@ awaitable<void> Session::route() {
         co_await send(response(404, "not found", "text/plain; charset=utf-8"));
     // Early rejections must also consume ignored bodies without postponing
     // their response. Parsing the next request waits for the owned drainer.
-    if (consumes && !parser_->is_done() && !close_response_)
-        start_drain();
+    if (consumes && !parser_->is_done()) {
+        if (close_response_)
+            co_await linger();
+        else
+            start_drain();
+    }
 }
-// Management responses close the connection. Closing with unread request data
-// resets it, and a reverse proxy still sending the body then reports 502 instead
-// of our response. Discard the rest first, for at most two seconds.
+// For a response that closes the connection before the request body was read.
+// Closing with unread request data resets the connection, and a reverse proxy
+// still sending the body then reports 502 instead of our response. Discard the
+// rest first, for at most two seconds.
 awaitable<void> Session::linger() {
     if (parser_->is_done() || !socket_.is_open())
         co_return;
