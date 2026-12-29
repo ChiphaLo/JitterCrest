@@ -65,6 +65,16 @@ info, node enrollment and the TLS HTTP/2 relay. GitHub Actions also runs the
 Python tooling tests (quickstart, enrollment installer, release packaging,
 staging capacity and benchmark reports).
 
+A separate `browser` job runs the Chromium suites against the executables that CI just
+built: native RTC contracts (`tests/rtc_*.py`, `tests/native_message_cap_contract.py`),
+page statistics, the local TLS proxy, a separate agent, and node management with
+Docker enrollment. To run one locally, install Playwright with Chromium and pass a
+built binary, for example:
+
+```sh
+python3 cpp/tests/rtc_contract.py --cpp cpp/build/release/speedtest-cpp --output rtc.json
+```
+
 Debug, Release, ASan+UBSan and TSan presets live in `CMakePresets.json`.
 Sanitizer builds need separately instrumented native dependencies; never mix TSan
 with ASan, and never compare sanitizer builds with Release binaries.
@@ -108,8 +118,9 @@ and [release bundles](docs/release-bundle.md).
 
 Differential and paired contract runners (for example `tests/differential.py`,
 `tests/http_contract.py`) compare this backend with an explicitly built archived
-Rust binary. They are optional, never part of CTest or CI, and the C++ service never
-links or invokes the oracle:
+Rust binary. The comparison is optional and never part of CTest or CI, and the C++
+service never links or invokes the oracle. The browser suites take the same `--rust`
+option; without it they check only their own contracts:
 
 ```sh
 cargo build --release --locked --manifest-path archive/rust/oracle/Cargo.toml

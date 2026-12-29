@@ -70,7 +70,7 @@ def observe(binary, browser, label, output):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--cpp", type=Path, required=True)
-    p.add_argument("--rust", type=Path, required=True)
+    p.add_argument("--rust", type=Path, help="optional archived Rust binary to compare against")
     p.add_argument("--output", type=Path, required=True)
     args = p.parse_args()
     results = {}
@@ -79,8 +79,10 @@ if __name__ == "__main__":
             "--disable-features=WebRtcHideLocalIpsWithMdns"])
         try:
             for label, binary in [("rust", args.rust), ("cpp", args.cpp)]:
-                results[label] = observe(binary, browser, label, args.output)
-            assert results["rust"].keys() == results["cpp"].keys()
+                if binary:
+                    results[label] = observe(binary, browser, label, args.output)
+            if args.rust:
+                assert results["rust"].keys() == results["cpp"].keys()
         except BaseException as error:
             args.output.write_text(json.dumps(dict(passed=False, results=results, error=str(error)), indent=2)+"\n")
             raise

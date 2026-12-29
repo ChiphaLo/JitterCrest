@@ -258,31 +258,38 @@ def run(ui_binary, agent_binary, caddy, browser_type, directory, output, label, 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    for name in ["cpp-ui", "cpp-agent", "rust-ui", "rust-agent", "caddy", "output"]:
+    for name in ["cpp-ui", "cpp-agent", "caddy", "output"]:
         p.add_argument("--" + name, type=Path, required=True)
-    p.add_argument("--rust-probe-node-id", required=True,
+    for name in ["rust-ui", "rust-agent"]:
+        p.add_argument("--" + name, type=Path, help="optional archived Rust binary to compare against")
+    p.add_argument("--rust-probe-node-id",
                    help="Probe-role proxy marker recognized by the chosen Rust reference; may differ in sanitized editions")
     args = p.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args.rust_probe_node_id):
+    rust = [args.rust_ui, args.rust_agent, args.rust_probe_node_id]
+    if any(rust) and not all(rust):
+        p.error("--rust-ui, --rust-agent and --rust-probe-node-id must be given together")
+    if args.rust_probe_node_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args.rust_probe_node_id):
         p.error("probe marker must be an identifier, not arbitrary Caddy configuration")
     results = {}
     protected = [Path(__file__), Path(__file__).with_name("http_contract.py"),
                  Path(__file__).with_name("proxy_tls_contract.py"), args.cpp_ui, args.cpp_agent,
-                 args.rust_ui, args.rust_agent, args.caddy]
+                 args.caddy] + ([args.rust_ui, args.rust_agent] if args.rust_ui else [])
+    combinations = [("cpp-cpp", args.cpp_ui, args.cpp_agent)]
+    if args.rust_ui:
+        combinations = [("rust-rust", args.rust_ui, args.rust_agent), *combinations,
+                        ("rust-cpp", args.rust_ui, args.cpp_agent),
+                        ("cpp-rust", args.cpp_ui, args.rust_agent)]
     identities = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in protected}
     try:
         with tempfile.TemporaryDirectory(prefix="speedtest-central-agent-tls-") as tmp:
             with sync_playwright() as playwright:
-                for label, ui, agent in [("rust-rust", args.rust_ui, args.rust_agent),
-                                          ("cpp-cpp", args.cpp_ui, args.cpp_agent),
-                                          ("rust-cpp", args.rust_ui, args.cpp_agent),
-                                          ("cpp-rust", args.cpp_ui, args.rust_agent)]:
+                for label, ui, agent in combinations:
                     print("START central UI / separate agent TLS " + label, flush=True)
                     results[label] = run(ui, agent, args.caddy, playwright.chromium,
                                          Path(tmp) / label, args.output, label,
                                          args.rust_probe_node_id if agent == args.rust_agent else "probe-only")
                     print("PASS central UI / separate agent TLS " + label, flush=True)
-                assert all(value == results["rust-rust"] for value in results.values()), results
+                assert all(value == results[combinations[0][0]] for value in results.values()), results
         assert all(hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
                    for path, digest in identities.items()), "test sources or executables changed during validation"
     except BaseException as error:
@@ -291,4 +298,4 @@ if __name__ == "__main__":
         raise
     args.output.write_text(json.dumps(dict(passed=True, results=results, processes_exited=True,
                                           unchanged_sources_and_executables=True, sha256=identities), indent=2) + "\n")
-    print("PASS four central-UI / independent-agent combinations", flush=True)
+    print(f"PASS {len(combinations)} central-UI / independent-agent combination(s)", flush=True)

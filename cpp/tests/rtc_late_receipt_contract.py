@@ -75,7 +75,7 @@ def run_backend(binary, browser, rounds, log):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cpp', type=Path, required=True)
-    p.add_argument('--rust', type=Path, required=True)
+    p.add_argument('--rust', type=Path, help='optional archived Rust binary to compare against')
     p.add_argument('--rounds', type=int, default=3)
     p.add_argument('--output', type=Path, required=True)
     a = p.parse_args()
@@ -85,12 +85,13 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True,args=['--disable-gpu','--disable-features=WebRtcHideLocalIpsWithMdns'])
             try:
-                for name,binary in [('rust',a.rust),('cpp',a.cpp)]:
+                for name,binary in ([('rust',a.rust)] if a.rust else [])+[('cpp',a.cpp)]:
                     report['results'][name] = run_backend(binary,browser,a.rounds,a.output.with_name(a.output.stem+'-'+name+'.log'))
                     print(name+': post-result snapshot/late-ACK baseline reproduced '+str(a.rounds)+' rounds',flush=True)
             finally:
                 browser.close()
-        assert report['results']['rust'] == report['results']['cpp']
+        if a.rust:
+            assert report['results']['rust'] == report['results']['cpp']
         report['passed'] = True
     except BaseException as e:
         report.update(error_type=type(e).__name__,error=str(e))

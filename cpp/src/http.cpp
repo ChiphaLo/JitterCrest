@@ -323,6 +323,7 @@ class Session : public std::enable_shared_from_this<Session> {
     awaitable<void> progress();
     awaitable<void> offer();
     awaitable<void> management();
+    awaitable<void> linger();
     awaitable<void> chunk(std::string_view data);
     awaitable<void> chunk_end();
     Response page();
@@ -756,6 +757,7 @@ awaitable<void> Session::route() {
         path_.starts_with("/api/admin/") || path_.starts_with("/api/enrollment/") ||
         path_ == "/enroll/agent.py" || path_ == "/enroll/source.tar.gz") {
         co_await management();
+        co_await linger();
         co_return;
     }
     const auto method = parser_->get().method();
@@ -816,8 +818,28 @@ awaitable<void> Session::route() {
         co_await send(response(404, "not found", "text/plain; charset=utf-8"));
     // Early rejections must also consume ignored bodies without postponing
     // their response. Parsing the next request waits for the owned drainer.
-    if (consumes && !parser_->is_done() && !close_response_)
-        start_drain();
+    if (consumes && !parser_->is_done()) {
+        if (close_response_)
+            co_await linger();
+        else
+            start_drain();
+    }
+}
+// For a response that closes the connection before the request body was read.
+// Closing with unread request data resets the connection, and a reverse proxy
+// still sending the body then reports 502 instead of our response. Discard the
+// rest first, for at most two seconds.
+awaitable<void> Session::linger() {
+    if (parser_->is_done() || !socket_.is_open())
+        co_return;
+    Error ignored;
+    observe(socket_.shutdown(Tcp::socket::shutdown_send, ignored));
+    arm_read(Clock::now() + std::chrono::seconds(2), true);
+    try {
+        co_await drain();
+    } catch (const boost::system::system_error &) {
+        // The client left or the time limit closed the socket; both end here.
+    }
 }
 awaitable<void> Session::management() {
     close_response_ = true;
