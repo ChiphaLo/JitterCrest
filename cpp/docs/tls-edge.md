@@ -84,18 +84,19 @@ install -m 0640 -o root -g speedtest "$src/203.0.113.10.key" /etc/jittercrest/tl
 install -m 0640 -o root -g speedtest "$src/203.0.113.10.crt" /etc/jittercrest/tls/node.crt
 ```
 
-An upload test lasts 11 seconds (1 s warm-up plus the 10 s measurement window),
-so its size grows with the link: 3.2 GiB at 2.5 Gbit/s, 12.8 GiB at 10 Gbit/s.
-`MAX_STREAM_UPLOAD` (one stream) and `UPLOAD_BYTE_BUDGET_PER_IP` (one client, all
-streams, per `BYTE_BUDGET_WINDOW_MS`, 60 s) both default to 16 GiB. That holds one
-test at up to about 12 Gbit/s, or several slower tests within a minute. Values set
-in a node's environment override the defaults; remove or raise older, lower ones.
+A speed test lasts 11 seconds in each direction (1 s warm-up plus the 10 s
+measurement window), so its size grows with the link: 3.2 GiB each way at
+2.5 Gbit/s, 12.8 GiB at 10 Gbit/s. `MAX_STREAM_UPLOAD` (one stream),
+`UPLOAD_BYTE_BUDGET_PER_IP` and `DOWNLOAD_BYTE_BUDGET_PER_IP` (one client, all
+streams, per `BYTE_BUDGET_WINDOW_MS`, 60 s) default to 16 GiB. That holds one test
+at up to about 12 Gbit/s, or two within a minute at up to about 6 Gbit/s. Values
+set in a node's environment override the defaults; remove or raise older, lower
+ones.
 
-The budget also bounds what one client can send: 16 GiB per minute averages about
-2.3 Gbit/s. Lower it on a metered or small node; a test that exceeds it ends with
-an error instead of a result. `DOWNLOAD_BYTE_BUDGET_PER_IP` still defaults to
-4 GiB, which a download test exceeds above about 3.1 Gbit/s. The page runs the
-download first, so raise it as well on a node meant for faster links.
+The budgets also bound the traffic one client can cause: 16 GiB per minute averages
+about 2.3 Gbit/s in each direction. Lower them on a small node or one whose
+outbound traffic is billed; a test that exceeds a budget ends with an error instead
+of a result, and the page skips the upload when the download fails.
 
 ## Generated setups
 

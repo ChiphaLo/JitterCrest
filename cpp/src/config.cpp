@@ -188,8 +188,8 @@ Config Config::from_environment(const Environment &get) {
                                      .fallback = 256ULL << 20ULL,
                                      .minimum = 96ULL << 20ULL,
                                      .maximum = 1ULL << 30ULL});
-    // The page uploads for 11 s, so a test's size grows with the link. This and
-    // the upload budget below hold one such test at 10 Gbit/s (12.8 GiB).
+    // The page transfers for 11 s each way, so a test's size grows with the link.
+    // This and the byte budgets below hold one such test at 10 Gbit/s (12.8 GiB).
     cfg.max_stream_upload = numeric(get, {.name = "MAX_STREAM_UPLOAD",
                                           .fallback = 16ULL << 30ULL,
                                           .minimum = cfg.max_upload,
@@ -234,7 +234,7 @@ Config Config::from_environment(const Environment &get) {
     cfg.max_active_per_ip = numeric(
         get, {.name = "MAX_ACTIVE_PER_IP", .fallback = 16ULL, .minimum = 8ULL, .maximum = 128ULL});
     cfg.download_budget = numeric(get, {.name = "DOWNLOAD_BYTE_BUDGET_PER_IP",
-                                        .fallback = 4ULL << 30ULL,
+                                        .fallback = 16ULL << 30ULL,
                                         .minimum = 1ULL << 20ULL,
                                         .maximum = 32ULL << 30ULL});
     cfg.upload_budget = numeric(get, {.name = "UPLOAD_BYTE_BUDGET_PER_IP",

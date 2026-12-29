@@ -90,10 +90,11 @@ int main(int argc, char **argv) {
         auto cfg = speedtest::Config::from_environment(
             [](std::string_view) -> std::optional<std::string> { return std::nullopt; });
         constexpr std::uint64_t ten_gigabit_test = 10'000'000'000ULL / 8U * 11U;
-        if (cfg.max_stream_upload < ten_gigabit_test || cfg.upload_budget < ten_gigabit_test)
-            throw std::runtime_error("default limits refuse a 10 Gbit/s upload test");
+        if (cfg.max_stream_upload < ten_gigabit_test || cfg.upload_budget < ten_gigabit_test ||
+            cfg.download_budget < ten_gigabit_test)
+            throw std::runtime_error("default limits refuse a 10 Gbit/s test");
         if (cfg.max_upload != (64ULL << 20U) || cfg.max_stream_upload != (16ULL << 30U) ||
-            cfg.upload_budget != (16ULL << 30U) || cfg.download_budget != (4ULL << 30U) ||
+            cfg.upload_budget != (16ULL << 30U) || cfg.download_budget != (16ULL << 30U) ||
             cfg.rtc_measurement_ms != 60000 || cfg.rate_max != 80)
             throw std::runtime_error("default configuration mismatch");
         bool rejected = false;
