@@ -1,5 +1,5 @@
 diff --git a/cpp/src/http.cpp b/cpp/src/http.cpp
-index 71f0649..9b46dad 100644
+index 71f0649..2f1ed8a 100644
 --- a/cpp/src/http.cpp
 +++ b/cpp/src/http.cpp
 @@ -323,6 +323,7 @@ class Session : public std::enable_shared_from_this<Session> {
@@ -18,13 +18,23 @@ index 71f0649..9b46dad 100644
          co_return;
      }
      const auto method = parser_->get().method();
-@@ -819,6 +821,21 @@ awaitable<void> Session::route() {
-     if (consumes && !parser_->is_done() && !close_response_)
-         start_drain();
- }
-+// Management responses close the connection. Closing with unread request data
-+// resets it, and a reverse proxy still sending the body then reports 502 instead
-+// of our response. Discard the rest first, for at most two seconds.
+@@ -816,8 +818,28 @@ awaitable<void> Session::route() {
+         co_await send(response(404, "not found", "text/plain; charset=utf-8"));
+     // Early rejections must also consume ignored bodies without postponing
+     // their response. Parsing the next request waits for the owned drainer.
+-    if (consumes && !parser_->is_done() && !close_response_)
+-        start_drain();
++    if (consumes && !parser_->is_done()) {
++        if (close_response_)
++            co_await linger();
++        else
++            start_drain();
++    }
++}
++// For a response that closes the connection before the request body was read.
++// Closing with unread request data resets the connection, and a reverse proxy
++// still sending the body then reports 502 instead of our response. Discard the
++// rest first, for at most two seconds.
 +awaitable<void> Session::linger() {
 +    if (parser_->is_done() || !socket_.is_open())
 +        co_return;
@@ -36,18 +46,6 @@ index 71f0649..9b46dad 100644
 +    } catch (const boost::system::system_error &) {
 +        // The client left or the time limit closed the socket; both end here.
 +    }
-+}
+ }
  awaitable<void> Session::management() {
      close_response_ = true;
-     const auto method = parser_->get().method();
-@@ -1046,7 +1063,10 @@ awaitable<void> Session::upload(bool streaming) {
-         co_return;
-     }
-     if (error_response) {
-+        receipt.reset();
-         co_await send(std::move(*error_response));
-+        if (terminal_response_)
-+            co_await linger();
-         co_return;
-     }
-     if (receipt)
