@@ -86,8 +86,9 @@ def show(name, results):
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=["--no-sandbox", "--disable-gpu", "--ignore-certificate-errors-spki-list=" + pin])
     print("Chromium", browser.version)
-    for mbit in (2500, 5000):
-        link(mbit)
-        for label, binary, extra in (("before", before, {}), ("after", after, {}), ("after, download budget 32 GiB", after, {"DOWNLOAD_BYTE_BUDGET_PER_IP": str(32 << 30)})):
-            with server(binary, **extra): show(f"{label} | link {mbit} | whole test, 2 in a row", page_rounds(browser, "full", 1, 2))
+    for mbit, rounds in ((2500, 4), (5000, 3), (10000, 2), (0, 2)):
+        link(mbit); time.sleep(3)
+        for label, binary in (("before", before), ("after", after)):
+            for n in range(2):
+                with server(binary): show(f"{label} | link {mbit} | server {n + 1} | whole test in a row", page_rounds(browser, "full", 1, 2 if label == "before" else rounds))
     browser.close()
