@@ -132,8 +132,8 @@ if(SPEEDTEST_WEB_UI)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/numeric_node_id_contract.py" --cpp $<TARGET_FILE:speedtest-cpp>)
   add_test(NAME early_response COMMAND Python3::Interpreter
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/early_response_contract.py" --cpp $<TARGET_FILE:speedtest-cpp>)
-  add_test(NAME fast_upload COMMAND Python3::Interpreter
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fast_upload_contract.py" --cpp $<TARGET_FILE:speedtest-cpp>)
+  add_test(NAME fast_transfer COMMAND Python3::Interpreter
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fast_transfer_contract.py" --cpp $<TARGET_FILE:speedtest-cpp>)
 endif()
 add_executable(speedtest-edge-test tests/edge_test.cpp)
 target_link_libraries(speedtest-edge-test PRIVATE speedtest_http)
