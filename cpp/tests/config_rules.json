@@ -45,15 +45,6 @@
     ]
   ],
   [
-    "max_stream_upload",
-    [
-      "\"MAX_STREAM_UPLOAD\"",
-      "2 << 30",
-      "max_upload",
-      "4 << 30"
-    ]
-  ],
-  [
     "fixed_download_ms",
     [
       "\"MAX_FIXED_DOWNLOAD_MS\"",
@@ -159,24 +150,6 @@
       "16",
       "8",
       "128"
-    ]
-  ],
-  [
-    "download_budget",
-    [
-      "\"DOWNLOAD_BYTE_BUDGET_PER_IP\"",
-      "4 << 30",
-      "1 << 20",
-      "32 << 30"
-    ]
-  ],
-  [
-    "upload_budget",
-    [
-      "\"UPLOAD_BYTE_BUDGET_PER_IP\"",
-      "4 << 30",
-      "1 << 20",
-      "32 << 30"
     ]
   ],
   [

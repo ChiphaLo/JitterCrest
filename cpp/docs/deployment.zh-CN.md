@@ -175,6 +175,9 @@ IP 证书；NAT 环境需验证 UDP 及 ICE 连通性。浏览器直接连接各
 | SPEEDTEST_PROBE_ONLY | 设为 1 时启用仅探针角色，拒绝测速数据接口。 |
 | SPEEDTEST_PROBE_ONLY_NODE_ID | 配置仅探针节点标识；默认 probe-only。 |
 | SPEEDTEST_IO_THREADS / MAX_HTTP_CONNECTIONS | I/O 线程数和 HTTP 连接上限；需按实际机器和负载设置。 |
+| MAX_STREAM_UPLOAD | 单个上传流的字节上限，默认 16 GiB，最大 32 GiB。 |
+| UPLOAD_BYTE_BUDGET_PER_IP | 每个客户端地址每分钟的上传总量，默认 16 GiB，最大 32 GiB；流量计费或小带宽节点可以调低。 |
+| DOWNLOAD_BYTE_BUDGET_PER_IP | 每个客户端地址每分钟的下载总量，默认 16 GiB，最大 32 GiB；出站流量计费的节点可以调低。 |
 
 更多限制、超时和配置范围以 [config.cpp](../src/config.cpp) 和 [C++ 文档](../README.md) 为准。示例值不是容量保证，示例域名也不是可用的演示服务。
 

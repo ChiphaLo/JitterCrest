@@ -174,7 +174,9 @@ the built-in TLS listener (`SPEEDTEST_TLS_PORT`, `SPEEDTEST_TLS_CERT`,
 `SPEEDTEST_TLS_KEY`), which advertises 32 MiB stream and 64 MiB connection
 windows, and use that origin as the node `base`. See the
 [TLS HTTP/2 listener notes](tls-edge.md). The quickstart wizard and
-command-based enrollment configure it by default.
+command-based enrollment configure it by default. The same notes explain
+`MAX_STREAM_UPLOAD` and the per-client byte budgets, which bound how fast a link
+one test can measure.
 
 No credentials, real deployment configuration, binary releases, backups or raw
 operational captures belong in this repository. See [security](../../SECURITY.md) and
