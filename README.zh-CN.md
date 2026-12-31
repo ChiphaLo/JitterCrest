@@ -154,7 +154,7 @@ s &= \sqrt{(J/10)^2 + (Q/45)^2} \\
 \end{aligned}
 ```
 
-以上数值单位均为毫秒。$r \ge \theta$ 的样本计为影响样本，$r \ge \theta_s$ 的样本计为严重突刺。页面给出两者比例 $N_{r\ge\theta}/n$ 和 $N_{r\ge\theta_s}/n$、影响事件，以及最长连续影响时长 $k_{\max}\tau$。
+以上数值单位均为毫秒。 $r \ge \theta$ 的样本计为影响样本，$r \ge \theta_s$ 的样本计为严重突刺。页面给出两者比例 $N_{r\ge\theta}/n$ 和 $N_{r\ge\theta_s}/n$、影响事件，以及最长连续影响时长 $k_{\max}\tau$。
 
 ## 文档
 
