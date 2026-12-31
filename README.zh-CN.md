@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner-light.svg" alt="JitterCrest：自托管的网络质量测试，测速度、RTT、抖动、丢包和稳定性" width="100%">
+</picture>
+
 # JitterCrest
 
 [![CI](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiphaLo/JitterCrest/actions/workflows/ci.yml) [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE) ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
@@ -7,11 +12,29 @@
 JitterCrest 是一个自托管的网络质量测试工具。主站负责提供网页，测速节点与浏览器直接交换数据，测量速度、RTT、抖动、丢包和稳定性。
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
+  <img src="docs/assets/demo-light.gif" alt="动画：上行 RTT 样本向上、下行样本向下，超过突刺阈值的样本变成紫色，丢失的包画成红色短线" width="100%">
+</picture>
+
+<sub>示意动画，样本是模拟的；分位数、抖动和突刺阈值按网页里的同一套公式计算。真实截图见下方。</sub>
+
+## 测什么
+
+| 测试 | 做法 | 结果 |
+|---|---|---|
+| RTT 与抖动 | 上下行同时以每秒 20 个包发送 2 s，走无序、不重传的 WebRTC DataChannel | 每个方向的最小、平均、最大、P10 到 P99、MAD 抖动和平均变化量 |
+| 小对象 | 依次下载 10 KiB、100 KiB 和 1 MiB | 每种大小的吞吐 |
+| 速度 | 预热 1 s，再由接收端统计恰好 10 s，可选一条或多条连接 | 上下行 Mbit/s 和 0.5 s 滚动曲线 |
+| 稳定性 | 每秒 20 到 200 个包，持续 10 到 60 s | 丢包、迟到、乱序、突发，以及延迟突刺和最长连续影响时长 |
+
+每个 RTT 都在同一个时钟上测量，两端无需对时。浏览器自身造成的延迟单独统计，不算进网络丢包。
+
+## 界面预览
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
   <img src="docs/screenshots/overview-light.png" alt="JitterCrest 结果页：WebRTC RTT 与抖动、小对象吞吐、上下行速度曲线">
 </picture>
-
-## 界面预览
 
 <table>
   <tr>
@@ -36,11 +59,36 @@ JitterCrest 是一个自托管的网络质量测试工具。主站负责提供�
 
 <sub>截图来自本地节点，测速时浏览器限速为 500/100 Mbit/s。</sub>
 
+## 架构
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-zh-dark.svg">
+  <img src="docs/assets/architecture-zh-light.svg" alt="架构图：主站向浏览器提供网页；浏览器直接与测速节点通信，测速走 HTTP/2，RTT 探针走 WebRTC；节点向主站发送心跳" width="100%">
+</picture>
+
+- **主站**：提供内嵌在可执行文件里的网页，并在 `/admin` 管理节点注册表。
+- **节点**：通常用不带网页的构建（`-DSPEEDTEST_WEB_UI=OFF`）。仅探针节点会拒绝测速接口。
+- **单连接上传**：内置的 TLS + HTTP/2 入口为每条流提供 32 MiB 接收窗口。在相距 54 ms 的两个节点之间，单条上传流达到 1393–1551 Mbit/s，经 Caddy 的 HTTP/2 则是 154 Mbit/s（[测量记录](cpp/docs/tls-edge.md)）。
+
 ## 技术栈
 
 - **后端**：C++20、Boost.Asio 协程与 Boost.Beast HTTP、OpenSSL、内置 TLS + HTTP/2 入口（nghttp2）、WebRTC DataChannel（libdatachannel）、libcurl 和 nlohmann-json。
 - **前端**：单个 HTML 文件，使用 Web Worker、流式 Fetch、WebRTC 和 Canvas/SVG 图表，嵌入服务端可执行文件，无需 JavaScript 构建。
 - **部署**：CMake + Ninja、Docker、Caddy 和 systemd。节点通过主站 `/admin` 页面生成的命令接入。
+
+## 快速开始
+
+已在 Linux x86_64 和 Clang 18 上验证。需要先装的依赖见[部署文档](cpp/docs/deployment.zh-CN.md)。
+
+```sh
+CC=clang-18 CXX=clang++-18 bash cpp/cmake/bootstrap-datachannel.sh /absolute/local/deps
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_PREFIX_PATH=/absolute/local/deps/install
+cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
+SPEEDTEST_HOST=127.0.0.1 PORT=32132 build/cpp/speedtest-cpp
+```
+
+搭建主站和多个节点时运行 `python3 cpp/deploy/quickstart.py`，再在 `/admin` 中接入节点。
 
 ## 测试方法
 
@@ -61,7 +109,7 @@ v_k = \frac{8\,\Delta B_k}{10^{6}\,\Delta t_k},\qquad
 \bar v = \frac{8\sum_i B_i\,o_i/\Delta t_i}{10^{6}\sum_i o_i}
 ```
 
-端到端速率包含预热阶段：$v_{\mathrm{e2e}} = 8 B_{\mathrm{total}} / \big(10^{6} (t_{\mathrm{end}} - t_0)\big)$。多连接测试把所有连接的字节累加到同一个计数。
+端到端速率包含预热阶段： $v_{\mathrm{e2e}} = 8 B_{\mathrm{total}} / \big(10^{6} (t_{\mathrm{end}} - t_0)\big)$。多连接测试把所有连接的字节累加到同一个计数。
 
 ### RTT 与抖动
 
@@ -78,7 +126,7 @@ J_{\mathrm{MAD}} = 1.4826\cdot P_{50}\big(\left| r_i - P_{50} \right|\big),\qqua
 J_{\Delta} = \frac{1}{n-1}\sum_{i=2}^{n} \left| r_i - r_{i-1} \right|
 ```
 
-$J_{\mathrm{MAD}}$ 是稳健抖动，在正态噪声下与标准差同尺度；$J_{\Delta}$ 是相邻样本的平均变化量。页面同时给出最小值、平均值、最大值、P95 和 P99。
+$J_{\mathrm{MAD}}$ 是稳健抖动，在正态噪声下与标准差同尺度； $J_{\Delta}$ 是相邻样本的平均变化量。页面同时给出最小值、平均值、最大值、P95 和 P99。
 
 ### 稳定性测试
 
@@ -90,7 +138,7 @@ L_{\mathrm{eq}} = \frac{N_{\mathrm{missing}} + N_{r>200\,\mathrm{ms}}}{N},\qquad
 O = \frac{N_{\mathrm{reordered}}}{N}
 ```
 
-- **迟到**：$r > 100\ \mathrm{ms}$ 的包。缺失的包和 $r > 200\ \mathrm{ms}$ 的包视为等效丢包；连续 $k$ 个等效丢包序号构成一段突发，持续 $k\tau$。
+- **迟到**： $r > 100\ \mathrm{ms}$ 的包。缺失的包和 $r > 200\ \mathrm{ms}$ 的包视为等效丢包；连续 $k$ 个等效丢包序号构成一段突发，持续 $k\tau$。
 - **乱序**：在更大序号之后才到达的包。
 - **本机延迟**：浏览器处理函数距上次执行的间隔超过 $\max(50\ \mathrm{ms},\ 8\tau)$，且 8 ms 内集中处理了至少 3 个包，则标记为本机延迟，单独统计并从网络等效丢包中扣除。
 
@@ -106,19 +154,7 @@ s &= \sqrt{(J/10)^2 + (Q/45)^2} \\
 \end{aligned}
 ```
 
-以上数值单位均为毫秒。$r \ge \theta$ 的样本计为影响样本，$r \ge \theta_s$ 的样本计为严重突刺。页面给出两者比例 $N_{r\ge\theta}/n$ 和 $N_{r\ge\theta_s}/n$、影响事件，以及最长连续影响时长 $k_{\max}\tau$。
-
-## 快速开始
-
-```sh
-CC=clang-18 CXX=clang++-18 bash cpp/cmake/bootstrap-datachannel.sh /absolute/local/deps
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_PREFIX_PATH=/absolute/local/deps/install
-cmake --build build --parallel 2 && ctest --test-dir build --output-on-failure
-SPEEDTEST_HOST=127.0.0.1 PORT=32132 build/cpp/speedtest-cpp
-```
-
-搭建主站和多个节点时运行 `python3 cpp/deploy/quickstart.py`，再在 `/admin` 中接入节点。
+以上数值单位均为毫秒。 $r \ge \theta$ 的样本计为影响样本，$r \ge \theta_s$ 的样本计为严重突刺。页面给出两者比例 $N_{r\ge\theta}/n$ 和 $N_{r\ge\theta_s}/n$、影响事件，以及最长连续影响时长 $k_{\max}\tau$。
 
 ## 文档
 
