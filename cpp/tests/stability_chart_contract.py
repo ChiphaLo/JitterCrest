@@ -53,6 +53,8 @@ SYNTHETIC = """({ planned, live }) => {
   const up = make(), down = make();
   // One slow packet, alone among normal ones.
   up.samples.find(s => s.seq > planned * .85).rtt = 180;
+  // And at least one lost packet, whatever the random numbers say.
+  if (!up.missing.length) up.missing.push(up.samples.splice(Math.floor(planned * .5), 1)[0].seq);
   document.getElementById('stabilityResults').style.display = 'block';
   if (live) {
     const renderer = window.__live = hooks.createLiveStabilityRttRenderer(planned);
@@ -75,6 +77,15 @@ SYNTHETIC = """({ planned, live }) => {
     packets: layout.packets.reduce((a, b) => a + b, 0), samples: up.samples.length,
     peak: layout.peak[column],
     strip: Array.from(chart.ctx.getImageData(x - 1, y, 3, 1).data),
+    // Reddest pixel at the foot of a column that lost a packet.
+    loss: (() => {
+      const i = Math.floor(up.missing[0] * layout.count / planned), left = Math.round(layout.edges[i] * layout.dpr);
+      const data = chart.ctx.getImageData(left, Math.round((layout.axisY - 8) * layout.dpr),
+        Math.round((layout.edges[i + 1] - layout.edges[i]) * layout.dpr), 1).data;
+      let red = 0;
+      for (let k = 0; k < data.length; k += 4) red = Math.max(red, data[k] - Math.max(data[k + 1], data[k + 2]));
+      return red;
+    })(),
     paintMs: chart.stats.paintMs,
   };
 }"""
@@ -134,6 +145,7 @@ def drawing(browser, url, screenshots):
                 assert value['packets'] == value['samples'] and value['peak'] == 180, (name, value)
                 # The lone 180 ms packet reaches above 170 ms: ink, not background.
                 assert max(value['strip'][3::4]) > 100, (name, value)
+                assert value['loss'] > 100, (name, value)
                 # A resize regroups the same packets instead of losing any.
                 page.set_viewport_size(dict(width=width - 60, height=900))
                 page.wait_for_timeout(300)

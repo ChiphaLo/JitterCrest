@@ -41,6 +41,7 @@
       --chart-baseline: #3d6aa8;
       --chart-spike: #8a5fa3;
       --chart-severe: #4a2560;
+      --chart-loss: #cf3328;
       --radius-card: 8px;
       --radius-control: 6px;
       --app-font: "JitterCrest Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans", sans-serif;
@@ -76,6 +77,7 @@
         --chart-baseline: #6f9bd6;
         --chart-spike: #a97cc3;
         --chart-severe: #e3c6f3;
+        --chart-loss: #ff6b5e;
       }
     }
 
@@ -254,7 +256,7 @@
     .stability-legend .down i { background: var(--series-down); }
     .stability-legend .spike i { background: var(--chart-spike); }
     .stability-legend .severe i { background: var(--chart-severe); }
-    .stability-legend .missing i { width: 9px; height: 9px; border: 1.5px solid var(--text-secondary); border-radius: 50%; background: none; }
+    .stability-legend .missing i { height: 7px; background: var(--chart-loss); }
     .stability-timeline-note { min-height: 1.5em; margin-top: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
     /* The two canvases share one axis: upload grows up from it, download down. */
     .stability-canvas-chart { display: block; width: 100%; height: 170px; }
@@ -263,8 +265,8 @@
     .stability-density-bar { display: flex; gap: 1px; width: 100%; height: 14px; padding: 2px; border-radius: 4px; background: var(--surface-sunken); }
     .density-block { flex: 1 1 0; min-width: 0; height: 100%; border-radius: 1px; }
     .density-block.green { background: var(--success); }
-    .density-block.orange { background: var(--chart-spike); }
-    .density-block.red { background: var(--chart-severe); }
+    .density-block.orange { background: color-mix(in srgb, var(--chart-loss) 55%, var(--surface)); }
+    .density-block.red { background: var(--chart-loss); }
 
     /* Run log */
     details.run-log { padding: 0; overflow: hidden; }
@@ -4244,6 +4246,7 @@
 
     const STABILITY_CHART_IDS = { up: "stUpRttChart", down: "stDownRttChart" };
     const STABILITY_MIN_PITCH = 3;
+    const STABILITY_LOSS_HEIGHT = 9;
     const STABILITY_THRESHOLD_UPDATE_MS = 500;
 
     function stabilityScale(rtt) {
@@ -4327,7 +4330,7 @@
         grid: uiColor("--chart-grid", "rgba(29, 29, 31, 0.10)"),
         axis: uiColor("--line-strong", "rgba(0, 0, 0, 0.16)"),
         label: uiColor("--chart-label", "#5e5e63"),
-        surface: uiColor("--surface", "#ffffff"),
+        loss: uiColor("--chart-loss", "#cf3328"),
         spike: uiColor("--chart-spike", "#8a5fa3"),
         severe: uiColor("--chart-severe", "#4a2560"),
       };
@@ -4371,6 +4374,11 @@
 
     function stabilityColumn(chart, seq) {
       return Math.min(chart.layout.count - 1, Math.floor(seq * chart.layout.count / chart.planned));
+    }
+
+    function stabilityStemX(layout, i) {
+      const strip = layout.edges[i + 1] - layout.edges[i];
+      return layout.edges[i] + Math.floor((strip - layout.stemWidth) / 2 * layout.dpr) / layout.dpr + layout.stemWidth / 2;
     }
 
     function addStabilitySample(chart, sample) {
@@ -4464,8 +4472,7 @@
         const peak = layout.peak[i];
         const over = chart.severeThreshold && peak >= chart.severeThreshold ? "severe"
           : chart.threshold && peak >= chart.threshold ? "spike" : null;
-        const strip = edges[i + 1] - edges[i];
-        const x = edges[i] + Math.floor((strip - layout.stemWidth) / 2 * layout.dpr) / layout.dpr + layout.stemWidth / 2;
+        const x = stabilityStemX(layout, i);
         batches[over || (packets > 1 ? "light" : "series")].push(x, peak);
         const mean = layout.sum[i] / packets;
         // A group that is slow on average keeps the spike colour to its base.
@@ -4532,31 +4539,23 @@
       });
     }
 
-    // Missing packets are hollow marks by the axis; neighbours join into one.
+    // A lost packet has no RTT, so it gets a short red stem of fixed height. In a
+    // grouped column the red covers the foot of the stem of the packets that arrived.
     function paintMissingStabilityPackets(chart) {
       if (!chart.missing.length) return;
       const ctx = chart.ctx;
       const layout = chart.layout;
-      const columns = Array.from(new Set(chart.missing.map(function(seq) { return stabilityColumn(chart, seq); })))
-        .sort(function(a, b) { return a - b; });
-      const y = layout.axisY + (chart.up ? -9 : 9);
-      const radius = 3.5;
-      const middle = function(i) { return (layout.edges[i] + layout.edges[i + 1]) / 2; };
+      const sign = chart.up ? -1 : 1;
+      const base = layout.axisY + sign * 3;
       ctx.beginPath();
-      for (let i = 0; i < columns.length; i += 1) {
-        const start = middle(columns[i]);
-        while (i + 1 < columns.length && middle(columns[i + 1]) - middle(columns[i]) <= radius * 2 + 2) i += 1;
-        const end = middle(columns[i]);
-        ctx.moveTo(end, y - radius);
-        ctx.arc(end, y, radius, -Math.PI / 2, Math.PI / 2);
-        ctx.lineTo(start, y + radius);
-        ctx.arc(start, y, radius, Math.PI / 2, Math.PI * 1.5);
-        ctx.closePath();
-      }
-      ctx.fillStyle = chart.theme.surface;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = chart.theme.label;
+      new Set(chart.missing.map(function(seq) { return stabilityColumn(chart, seq); })).forEach(function(i) {
+        const x = stabilityStemX(layout, i);
+        ctx.moveTo(x, base);
+        ctx.lineTo(x, base + sign * STABILITY_LOSS_HEIGHT);
+      });
+      ctx.lineWidth = layout.stemWidth;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = chart.theme.loss;
       ctx.stroke();
     }
 
