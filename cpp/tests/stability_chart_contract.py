@@ -8,6 +8,7 @@ software rendering says nothing about phones or GPUs.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 
 from http_contract import Server
@@ -102,6 +103,9 @@ def real_run(page):
                   frame_gap_ms_p99=percentile(watch['gaps'], .99), frame_gap_ms_max=max(watch['gaps'] or [0]),
                   long_tasks=len(watch['long']), long_task_ms_max=max(watch['long'] or [0]), charts=watch['live'])
     print(json.dumps(result, indent=2), flush=True)
+    if os.environ.get('GITHUB_ACTIONS'):
+        # Shown on the run's page, so the numbers can be read without the report.
+        print('::notice title=Stability chart, 200 packets per second::' + json.dumps(result), flush=True)
     assert status.endswith('Complete'), result
     for chart in watch['live'].values():
         assert chart['frames'] > 0, result
