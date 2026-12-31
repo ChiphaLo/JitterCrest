@@ -13,7 +13,7 @@ JitterCrest 是一个自托管的网络质量测试工具。主站负责提供�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
-  <img src="docs/assets/demo-light.gif" alt="动画：上行 RTT 样本向上、下行样本向下，超过突刺阈值的样本变成紫色，丢失的包画成空心点" width="100%">
+  <img src="docs/assets/demo-light.gif" alt="动画：上行 RTT 样本向上、下行样本向下，超过突刺阈值的样本变成紫色，丢失的包画成红色短线" width="100%">
 </picture>
 
 <sub>示意动画，样本是模拟的；分位数、抖动和突刺阈值按网页里的同一套公式计算。真实截图见下方。</sub>

@@ -15,7 +15,7 @@ jitter, packet loss and stability.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
-  <img src="docs/assets/demo-light.gif" alt="Animation: upload RTT samples rise above the axis and download samples hang below it; samples over the spike threshold turn violet and lost packets are hollow dots" width="100%">
+  <img src="docs/assets/demo-light.gif" alt="Animation: upload RTT samples rise above the axis and download samples hang below it; samples over the spike threshold turn violet and lost packets are short red stems" width="100%">
 </picture>
 
 <sub>Illustration with simulated samples. The percentiles, jitter and spike threshold are computed with the page's own formulas. Real screenshots are below.</sub>
