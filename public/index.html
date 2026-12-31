@@ -39,8 +39,8 @@
       --chart-grid: rgba(29, 29, 31, 0.10);
       --chart-label: #5e5e63;
       --chart-baseline: #3d6aa8;
-      --chart-spike: #b47719;
-      --chart-severe: #b5422f;
+      --chart-spike: #8a5fa3;
+      --chart-severe: #4a2560;
       --radius-card: 8px;
       --radius-control: 6px;
       --app-font: "JitterCrest Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans", sans-serif;
@@ -74,8 +74,8 @@
         --chart-grid: rgba(255, 255, 255, 0.13);
         --chart-label: #b4b4b9;
         --chart-baseline: #6f9bd6;
-        --chart-spike: #e8c46f;
-        --chart-severe: #e0796b;
+        --chart-spike: #a97cc3;
+        --chart-severe: #e3c6f3;
       }
     }
 
@@ -245,7 +245,21 @@
     .stability-metric-item strong { text-align: right; overflow-wrap: anywhere; }
     .stability-charts { display: grid; gap: 14px; margin-top: 20px; }
     .stability-chart-title { margin-bottom: 6px; }
-    .stability-canvas-chart { display: block; width: 100%; height: 140px; border-radius: var(--radius-control); background: var(--surface-sunken); }
+    .stability-timeline { margin-bottom: 28px; }
+    .stability-timeline-header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 20px; flex-wrap: wrap; margin-bottom: 10px; }
+    .stability-timeline-header h3 { font-size: 16px; }
+    .stability-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-secondary); font-size: 12px; }
+    .stability-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .stability-legend i { width: 3px; height: 12px; border-radius: 2px; background: var(--series-up); }
+    .stability-legend .down i { background: var(--series-down); }
+    .stability-legend .spike i { background: var(--chart-spike); }
+    .stability-legend .severe i { background: var(--chart-severe); }
+    .stability-legend .missing i { width: 9px; height: 9px; border: 1.5px solid var(--text-secondary); border-radius: 50%; background: none; }
+    .stability-timeline-note { min-height: 1.5em; margin-top: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+    /* The two canvases share one axis: upload grows up from it, download down. */
+    .stability-canvas-chart { display: block; width: 100%; height: 170px; }
+    /* 16 px more for the sequence label, so both plots have the same height. */
+    #stDownRttChart { height: 186px; }
     .stability-density-bar { display: flex; gap: 1px; width: 100%; height: 14px; padding: 2px; border-radius: 4px; background: var(--surface-sunken); }
     .density-block { flex: 1 1 0; min-width: 0; height: 100%; border-radius: 1px; }
     .density-block.green { background: var(--success); }
@@ -329,7 +343,8 @@
       .stability-metric-item strong { text-align: left; }
       .stability-density-header { flex-direction: column; gap: 2px; }
       .stability-density-header strong { text-align: left; }
-      .stability-canvas-chart { height: 120px; }
+      .stability-canvas-chart { height: 130px; }
+      #stDownRttChart { height: 146px; }
       details.run-log summary { padding: 0 16px; }
       .log { padding: 14px 16px; }
     }
@@ -495,6 +510,21 @@
           </div>
 
           <div class="stability-body" id="stabilityResults" style="display: none;">
+            <div class="stability-timeline">
+              <div class="stability-timeline-header">
+                <h3>RTT timeline</h3>
+                <div class="stability-legend">
+                  <span class="up"><i></i>Upload</span>
+                  <span class="down"><i></i>Download</span>
+                  <span class="spike"><i></i>Spike</span>
+                  <span class="severe"><i></i>Severe</span>
+                  <span class="missing"><i></i>Missing</span>
+                </div>
+              </div>
+              <canvas id="stUpRttChart" class="stability-canvas-chart" role="img" aria-label="Upload RTT per packet, drawn upwards from the shared axis"></canvas>
+              <canvas id="stDownRttChart" class="stability-canvas-chart" role="img" aria-label="Download RTT per packet, drawn downwards from the shared axis"></canvas>
+              <p class="stability-timeline-note" id="stTimelineNote"></p>
+            </div>
             <div class="stability-grid">
               <!-- Upload -->
               <div class="stability-card up">
@@ -532,10 +562,6 @@
                   </div>
                 </div>
                 <div class="stability-charts">
-                  <div>
-                    <div class="stability-chart-title">RTT timeline · amber = spike, red = severe</div>
-                    <canvas id="stUpRttChart" class="stability-canvas-chart"></canvas>
-                  </div>
                   <div>
                     <div class="stability-chart-title">Loss burst density</div>
                     <div id="stUpDensityChart" class="stability-density-bar"></div>
@@ -579,10 +605,6 @@
                   </div>
                 </div>
                 <div class="stability-charts">
-                  <div>
-                    <div class="stability-chart-title">RTT timeline · amber = spike, red = severe</div>
-                    <canvas id="stDownRttChart" class="stability-canvas-chart"></canvas>
-                  </div>
                   <div>
                     <div class="stability-chart-title">Loss burst density</div>
                     <div id="stDownDensityChart" class="stability-density-bar"></div>
@@ -3935,24 +3957,7 @@
         : (sorted[mid - 1] + sorted[mid]) / 2;
     }
 
-    function analyzeLagSpikes(samples, packetIntervalMs) {
-      const vals = samples
-        .map(function(s) { return s.rtt; })
-        .filter(function(v) { return Number.isFinite(v) && v >= 0; });
-
-      if (!vals.length) return null;
-
-      const max = Math.max.apply(null, vals);
-      vals.sort((a, b) => a - b);
-      const p50 = sortedPercentile(vals, 0.50);
-      const p95 = sortedPercentile(vals, 0.95);
-      const p99 = sortedPercentile(vals, 0.99);
-
-      const deviations = vals.map(function(v) {
-        return Math.abs(v - p50);
-      });
-
-      const mad = median(deviations) || 0;
+    function lagSpikeThresholds(p50, p95, mad) {
       const robustJitter = 1.4826 * mad;
       const tailSpread = Math.max(0, p95 - p50);
 
@@ -4010,6 +4015,35 @@
         p50 + severeDelta,
         110
       );
+
+      return {
+        robustJitter, tailSpread, smoothScore, impactMin, impactMax,
+        impactDelta, threshold, severeDelta, severeThreshold
+      };
+    }
+
+    function analyzeLagSpikes(samples, packetIntervalMs) {
+      const vals = samples
+        .map(function(s) { return s.rtt; })
+        .filter(function(v) { return Number.isFinite(v) && v >= 0; });
+
+      if (!vals.length) return null;
+
+      const max = Math.max.apply(null, vals);
+      vals.sort((a, b) => a - b);
+      const p50 = sortedPercentile(vals, 0.50);
+      const p95 = sortedPercentile(vals, 0.95);
+      const p99 = sortedPercentile(vals, 0.99);
+
+      const deviations = vals.map(function(v) {
+        return Math.abs(v - p50);
+      });
+
+      const mad = median(deviations) || 0;
+      const {
+        robustJitter, tailSpread, smoothScore, impactMin, impactMax,
+        impactDelta, threshold, severeDelta, severeThreshold
+      } = lagSpikeThresholds(p50, p95, mad);
 
       let spikeCount = 0;
       let severeCount = 0;
@@ -4208,147 +4242,390 @@
 
     const stabilityCanvasState = new WeakMap();
 
-    function syncStabilityCanvas(canvas) {
-      const width = Math.max(1, canvas.clientWidth || 1);
-      const height = Math.max(1, canvas.clientHeight || 120);
-      const dpr = window.devicePixelRatio || 1;
-      const previous = stabilityCanvasState.get(canvas);
-      const changed = !previous || previous.width !== width || previous.height !== height || previous.dpr !== dpr;
-      if (changed) {
-        canvas.width = Math.max(1, Math.round(width * dpr));
-        canvas.height = Math.max(1, Math.round(height * dpr));
-        stabilityCanvasState.set(canvas, Object.assign({}, previous || {}, { width: width, height: height, dpr: dpr }));
+    const STABILITY_CHART_IDS = { up: "stUpRttChart", down: "stDownRttChart" };
+    const STABILITY_MIN_PITCH = 3;
+    const STABILITY_THRESHOLD_UPDATE_MS = 500;
+
+    function stabilityScale(rtt) {
+      const required = Math.max(0, rtt) * 1.1;
+      for (const step of [150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000]) {
+        if (step >= required) return step;
       }
-      return { width: width, height: height, dpr: dpr, changed: changed };
+      return Math.ceil(required / 1000) * 1000;
     }
 
-    function scheduleStabilityCanvasRedraw(canvas) {
+    function stabilityChartPeak(spikes) {
+      return spikes ? Math.max(spikes.max, spikes.threshold, spikes.severeThreshold) : 0;
+    }
+
+    function missingSeqs(sent, seen) {
+      const out = [];
+      if (sent instanceof Set) sent.forEach(function(seq) { if (!seen.has(seq)) out.push(seq); });
+      else for (let seq = 0; seq < sent; seq += 1) if (!seen.has(seq)) out.push(seq);
+      return out;
+    }
+
+    // RTT counts in 0.5 ms bins. The live threshold comes from these counts, so
+    // its cost does not grow with the run; the final one uses the exact samples.
+    function createRttHistogram() {
+      const BIN_MS = 0.5;
+      const bins = new Uint32Array(4001);
+      let count = 0;
+      function binAt(rank) {
+        let seen = 0;
+        for (let i = 0; i < bins.length; i += 1) {
+          seen += bins[i];
+          if (seen > rank) return i;
+        }
+        return bins.length - 1;
+      }
+      return {
+        add: function(rtt) {
+          bins[Math.min(bins.length - 1, Math.floor(rtt / BIN_MS))] += 1;
+          count += 1;
+        },
+        thresholds: function() {
+          if (count < 20) return null;
+          const mid = binAt(Math.floor((count - 1) * 0.5));
+          const high = binAt(Math.floor((count - 1) * 0.95));
+          let within = bins[mid];
+          let spread = 0;
+          while (within * 2 < count && spread < bins.length) {
+            spread += 1;
+            within += (bins[mid - spread] || 0) + (bins[mid + spread] || 0);
+          }
+          const p50 = (mid + 0.5) * BIN_MS;
+          return Object.assign({ baseline: p50 }, lagSpikeThresholds(p50, (high + 0.5) * BIN_MS, spread * BIN_MS));
+        }
+      };
+    }
+
+    function createStabilityChart(canvas, planned) {
+      return {
+        canvas: canvas,
+        ctx: canvas.getContext("2d"),
+        up: canvas.id === STABILITY_CHART_IDS.up,
+        planned: Math.max(1, planned),
+        samples: [],
+        missing: [],
+        scaleMax: 150,
+        baseline: null,
+        threshold: null,
+        severeThreshold: null,
+        theme: null,
+        layout: null,
+        dirty: [],
+        needsFullRedraw: true,
+        stats: { frames: 0, fullRedraws: 0, columns: 0, paintMs: 0, maxPaintMs: 0 },
+      };
+    }
+
+    function readStabilityTheme(up) {
+      return {
+        font: uiFont("10px"),
+        series: uiColor(up ? "--series-up" : "--series-down", up ? "#3f6eae" : "#357443"),
+        grid: uiColor("--chart-grid", "rgba(29, 29, 31, 0.10)"),
+        axis: uiColor("--line-strong", "rgba(0, 0, 0, 0.16)"),
+        label: uiColor("--chart-label", "#5e5e63"),
+        surface: uiColor("--surface", "#ffffff"),
+        spike: uiColor("--chart-spike", "#8a5fa3"),
+        severe: uiColor("--chart-severe", "#4a2560"),
+      };
+    }
+
+    // One column per packet while each gets at least 3 px. Longer runs group
+    // neighbouring packets, and every column keeps its own peak and mean, so a
+    // single slow packet still shows at full height.
+    function layoutStabilityChart(chart) {
+      const canvas = chart.canvas;
+      const width = Math.max(1, canvas.clientWidth || 1);
+      const height = Math.max(1, canvas.clientHeight || 130);
+      const dpr = window.devicePixelRatio || 1;
+      const pixelWidth = Math.max(1, Math.round(width * dpr));
+      const pixelHeight = Math.max(1, Math.round(height * dpr));
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+      const previous = chart.layout;
+      if (previous && previous.width === width && previous.height === height && previous.dpr === dpr) return;
+      const left = 38;
+      const right = width - 58;
+      const plotWidth = Math.max(STABILITY_MIN_PITCH, right - left);
+      const count = Math.min(chart.planned, Math.max(1, Math.floor(plotWidth / STABILITY_MIN_PITCH)));
+      const edges = new Float64Array(count + 1);
+      for (let i = 0; i <= count; i += 1) edges[i] = Math.round((left + i * plotWidth / count) * dpr) / dpr;
+      chart.layout = {
+        width: width, height: height, dpr: dpr, left: left, right: right, count: count, edges: edges,
+        stemWidth: Math.max(1, Math.min(4, Math.floor(plotWidth / count) - 1)),
+        axisY: chart.up ? height - 1 : 1,
+        plotHeight: Math.max(1, height - (chart.up ? 14 : 30)),
+        packets: new Uint32Array(count),
+        sum: new Float64Array(count),
+        peak: new Float64Array(count),
+        marked: new Uint8Array(count),
+        drawn: new Float64Array(count),
+      };
+      chart.dirty.length = 0;
+      chart.samples.forEach(function(sample) { addStabilitySample(chart, sample); });
+      chart.needsFullRedraw = true;
+    }
+
+    function stabilityColumn(chart, seq) {
+      return Math.min(chart.layout.count - 1, Math.floor(seq * chart.layout.count / chart.planned));
+    }
+
+    function addStabilitySample(chart, sample) {
+      const layout = chart.layout;
+      const column = stabilityColumn(chart, sample.seq);
+      layout.packets[column] += 1;
+      layout.sum[column] += sample.rtt;
+      if (sample.rtt > layout.peak[column]) layout.peak[column] = sample.rtt;
+      if (!layout.marked[column]) {
+        layout.marked[column] = 1;
+        chart.dirty.push(column);
+      }
+    }
+
+    function drawableStabilitySample(chart, sample) {
+      return sample && Number.isInteger(sample.seq) && sample.seq >= 0 && sample.seq < chart.planned
+        && Number.isFinite(sample.rtt) && sample.rtt >= 0;
+    }
+
+    // What a column looks like, in device pixels. In a long run most packets
+    // leave their column looking the same, and then there is nothing to paint.
+    function stabilityColumnLook(chart, column) {
+      const layout = chart.layout;
+      const perMs = layout.plotHeight * layout.dpr / chart.scaleMax;
+      const grouped = layout.packets[column] > 1 ? 1 : 2;
+      return (Math.round(layout.peak[column] * perMs) * 65536
+        + Math.round(layout.sum[column] / layout.packets[column] * perMs)) * 4 + grouped;
+    }
+
+    // Paints the given columns, or everything. A column owns its whole strip of
+    // the canvas (grid, stem and dash), so repainting one never touches others.
+    function paintStabilityChart(chart) {
+      if (!chart.layout || chart.layout.dpr !== (window.devicePixelRatio || 1)) layoutStabilityChart(chart);
+      const full = chart.needsFullRedraw;
+      chart.dirty = chart.dirty.filter(function(column) {
+        const look = stabilityColumnLook(chart, column);
+        chart.layout.marked[column] = 0;
+        if (look === chart.layout.drawn[column] && !full) return false;
+        chart.layout.drawn[column] = look;
+        return true;
+      });
+      if (!full && !chart.dirty.length) return;
+      const startedAt = performance.now();
+      if (!chart.theme) chart.theme = readStabilityTheme(chart.up);
+      const ctx = chart.ctx;
+      const theme = chart.theme;
+      const layout = chart.layout;
+      const edges = layout.edges;
+      const sign = chart.up ? -1 : 1;
+      const hair = 1 / layout.dpr;
+      const yFor = function(rtt) {
+        return layout.axisY + sign * Math.min(1, rtt / chart.scaleMax) * layout.plotHeight;
+      };
+      const lineY = function(rtt) { return Math.round(yFor(rtt) * layout.dpr) / layout.dpr; };
+      const gridStep = [50, 100, 250, 500, 1000].find(function(step) { return chart.scaleMax / step <= 4; }) || 2500;
+      const grid = [];
+      for (let value = gridStep; value <= chart.scaleMax; value += gridStep) grid.push(value);
+      ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+
+      if (full) {
+        ctx.clearRect(0, 0, layout.width, layout.height);
+        ctx.font = theme.font;
+        ctx.textAlign = "right";
+        ctx.fillStyle = theme.label;
+        grid.forEach(function(value) { ctx.fillText(value + " ms", layout.left - 6, yFor(value) + 3); });
+        if (!chart.up) {
+          ctx.textAlign = "center";
+          ctx.fillText("Probe sequence (0–" + (chart.planned - 1) + ")", (layout.left + layout.right) / 2, layout.height - 4);
+        }
+        paintStabilityReferenceLabels(chart, yFor);
+      }
+
+      const spans = full ? [[0, layout.count]] : chart.dirty.map(function(i) { return [i, i + 1]; });
+      ctx.fillStyle = theme.grid;
+      spans.forEach(function(span) {
+        const x = edges[span[0]];
+        const w = edges[span[1]] - x;
+        if (!full) ctx.clearRect(x, 0, w, layout.height - (chart.up ? 0 : 16));
+        grid.forEach(function(value) { ctx.fillRect(x, lineY(value), w, hair); });
+      });
+      ctx.fillStyle = theme.axis;
+      spans.forEach(function(span) {
+        ctx.fillRect(edges[span[0]], chart.up ? layout.height - hair : 0, edges[span[1]] - edges[span[0]], hair);
+      });
+
+      // Stems of one colour share one path: at most four strokes per paint.
+      const batches = { light: [], series: [], spike: [], severe: [] };
+      const addColumn = function(i) {
+        const packets = layout.packets[i];
+        if (!packets) return;
+        const peak = layout.peak[i];
+        const over = chart.severeThreshold && peak >= chart.severeThreshold ? "severe"
+          : chart.threshold && peak >= chart.threshold ? "spike" : null;
+        const strip = edges[i + 1] - edges[i];
+        const x = edges[i] + Math.floor((strip - layout.stemWidth) / 2 * layout.dpr) / layout.dpr + layout.stemWidth / 2;
+        batches[over || (packets > 1 ? "light" : "series")].push(x, peak);
+        const mean = layout.sum[i] / packets;
+        // A group that is slow on average keeps the spike colour to its base.
+        if (packets > 1 && !(chart.threshold && mean >= chart.threshold)) batches.series.push(x, mean);
+      };
+      if (full) for (let i = 0; i < layout.count; i += 1) addColumn(i);
+      else chart.dirty.forEach(addColumn);
+      const base = layout.axisY + sign * 3;
+      ctx.lineWidth = layout.stemWidth;
+      ctx.lineCap = "round";
+      ["light", "spike", "severe", "series"].forEach(function(name) {
+        const stems = batches[name];
+        if (!stems.length) return;
+        ctx.strokeStyle = theme[name] || theme.series;
+        ctx.globalAlpha = name === "light" ? 0.38 : 1;
+        ctx.beginPath();
+        for (let i = 0; i < stems.length; i += 2) {
+          const end = yFor(stems[i + 1]);
+          ctx.moveTo(stems[i], base);
+          ctx.lineTo(stems[i], chart.up ? Math.min(base - 0.5, end) : Math.max(base + 0.5, end));
+        }
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+
+      // Dashes are cut by column, so a repainted column restores its own part.
+      [[chart.threshold, theme.spike], [chart.severeThreshold, theme.severe]].forEach(function(line) {
+        if (!line[0] || line[0] > chart.scaleMax) return;
+        const y = lineY(line[0]);
+        ctx.fillStyle = line[1];
+        const dash = function(i) { if (i % 4 < 2) ctx.fillRect(edges[i], y, edges[i + 1] - edges[i], 1); };
+        if (full) for (let i = 0; i < layout.count; i += 1) dash(i);
+        else chart.dirty.forEach(dash);
+      });
+      if (full) paintMissingStabilityPackets(chart);
+
+      const elapsed = performance.now() - startedAt;
+      chart.stats.frames += 1;
+      chart.stats.fullRedraws += full ? 1 : 0;
+      chart.stats.columns += full ? layout.count : chart.dirty.length;
+      chart.stats.paintMs += elapsed;
+      chart.stats.maxPaintMs = Math.max(chart.stats.maxPaintMs, elapsed);
+      chart.dirty.length = 0;
+      chart.needsFullRedraw = false;
+    }
+
+    function paintStabilityReferenceLabels(chart, yFor) {
+      const ctx = chart.ctx;
+      const layout = chart.layout;
+      const labels = [
+        ["P50", chart.baseline, chart.theme.series],
+        ["Spike", chart.threshold, chart.theme.spike],
+        ["Severe", chart.severeThreshold, chart.theme.severe],
+      ].filter(function(item) { return item[1] && item[1] <= chart.scaleMax; });
+      ctx.textAlign = "left";
+      // From the axis outwards, each label at least one line from the last.
+      let last = null;
+      labels.forEach(function(item) {
+        let y = yFor(item[1]) + 3;
+        if (last !== null) y = chart.up ? Math.min(y, last - 12) : Math.max(y, last + 12);
+        last = y;
+        ctx.fillStyle = item[2];
+        ctx.fillText(item[0] + " " + Math.round(item[1]), layout.right + 6, y);
+      });
+    }
+
+    // Missing packets are hollow marks by the axis; neighbours join into one.
+    function paintMissingStabilityPackets(chart) {
+      if (!chart.missing.length) return;
+      const ctx = chart.ctx;
+      const layout = chart.layout;
+      const columns = Array.from(new Set(chart.missing.map(function(seq) { return stabilityColumn(chart, seq); })))
+        .sort(function(a, b) { return a - b; });
+      const y = layout.axisY + (chart.up ? -9 : 9);
+      const radius = 3.5;
+      const middle = function(i) { return (layout.edges[i] + layout.edges[i + 1]) / 2; };
+      ctx.beginPath();
+      for (let i = 0; i < columns.length; i += 1) {
+        const start = middle(columns[i]);
+        while (i + 1 < columns.length && middle(columns[i + 1]) - middle(columns[i]) <= radius * 2 + 2) i += 1;
+        const end = middle(columns[i]);
+        ctx.moveTo(end, y - radius);
+        ctx.arc(end, y, radius, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(start, y + radius);
+        ctx.arc(start, y, radius, Math.PI / 2, Math.PI * 1.5);
+        ctx.closePath();
+      }
+      ctx.fillStyle = chart.theme.surface;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = chart.theme.label;
+      ctx.stroke();
+    }
+
+    function updateStabilityNote(chart) {
+      const perColumn = chart.layout ? chart.planned / chart.layout.count : 1;
+      const text = perColumn <= 1 ? "One stem per packet."
+        : "Each stem covers about " + Math.round(perColumn) + " packets: solid to their average RTT, on to the slowest one.";
+      if ($("stTimelineNote").textContent !== text) $("stTimelineNote").textContent = text;
+    }
+
+    function invalidateStabilityChart(canvas, forgetTheme) {
       const state = stabilityCanvasState.get(canvas);
-      if (!state || !state.render || state.redrawFrame != null) return;
+      if (!state || !state.chart) return;
+      const chart = state.chart;
+      if (forgetTheme) chart.theme = null;
+      chart.needsFullRedraw = true;
+      if (state.live) {
+        state.live.schedule();
+        return;
+      }
+      if (state.redrawFrame != null) return;
       state.redrawFrame = window.requestAnimationFrame(function() {
         state.redrawFrame = null;
-        const render = state.render;
-        if (render) {
-          drawStabilityRttChart(render.containerId, render.samples, render.baseline, render.threshold, render.xTotal, render.severeThreshold);
-        }
+        layoutStabilityChart(chart);
+        paintStabilityChart(chart);
+        updateStabilityNote(chart);
       });
     }
 
     function clearStabilityCanvasRenderCache() {
-      ["stUpRttChart", "stDownRttChart"].forEach(function(id) {
+      Object.values(STABILITY_CHART_IDS).forEach(function(id) {
         const canvas = $(id);
         const state = canvas && stabilityCanvasState.get(canvas);
         if (!state) return;
         if (state.redrawFrame != null) window.cancelAnimationFrame(state.redrawFrame);
-        state.redrawFrame = null;
-        state.render = null;
-        state.liveRender = null;
+        stabilityCanvasState.delete(canvas);
       });
     }
 
     function createLiveStabilityRttRenderer(planned) {
-      const charts = new Map();
+      const charts = {};
+      const histograms = {};
       let frame = null;
       let disposed = false;
+      let thresholdsAt = 0;
 
-      function createChart(id) {
-        const canvas = $(id);
-        if (!canvas) return null;
-        let canvasState = stabilityCanvasState.get(canvas);
-        if (!canvasState) {
-          canvasState = {};
-          stabilityCanvasState.set(canvas, canvasState);
-        }
-        const chart = {
-          canvas,
-          samples: [],
-          pending: [],
-          scaleMax: 200,
-          needsFullRedraw: true,
-          theme: {
-            grid: uiColor("--chart-grid", "#e5e5ea"),
-            label: uiColor("--chart-label", "#6e6e73"),
-          },
-        };
-        canvasState.render = null;
-        canvasState.liveRender = chart;
-        charts.set(id, chart);
-        return chart;
+      function updateThresholds(now) {
+        if (now - thresholdsAt < STABILITY_THRESHOLD_UPDATE_MS) return;
+        thresholdsAt = now;
+        Object.keys(charts).forEach(function(direction) {
+          const chart = charts[direction];
+          const next = histograms[direction].thresholds();
+          if (!next || !chart.layout) return;
+          // Less than a pixel of movement is not worth a full redraw.
+          const pixel = chart.scaleMax / chart.layout.plotHeight;
+          if (chart.threshold !== null && Math.abs(next.threshold - chart.threshold) < pixel
+            && Math.abs(next.severeThreshold - chart.severeThreshold) < pixel) return;
+          chart.baseline = next.baseline;
+          chart.threshold = next.threshold;
+          chart.severeThreshold = next.severeThreshold;
+          chart.needsFullRedraw = true;
+        });
       }
 
-      createChart("stUpRttChart");
-      createChart("stDownRttChart");
-
-      function nextScale(current, rtt) {
-        if (!Number.isFinite(rtt) || rtt <= current * 0.88) return current;
-        const required = rtt * 1.15;
-        const steps = [200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000];
-        for (const step of steps) {
-          if (step >= required) return step;
-        }
-        return Math.ceil(required / 1000) * 1000;
-      }
-
-      function drawFrame(chart) {
-        const ctx = chart.canvas.getContext("2d");
-        const metrics = syncStabilityCanvas(chart.canvas);
-        const w = metrics.width;
-        const h = metrics.height;
-        const dpr = metrics.dpr;
-        const padding = { top: 15, right: 10, bottom: 20, left: 35 };
-        const plotWidth = Math.max(1, w - padding.left - padding.right);
-        const plotHeight = Math.max(1, h - padding.top - padding.bottom);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        function xFor(seq) {
-          return padding.left + (seq / Math.max(1, planned - 1)) * plotWidth;
-        }
-
-        function yFor(rtt) {
-          const bounded = Math.max(0, Math.min(chart.scaleMax, rtt));
-          return padding.top + (1 - bounded / chart.scaleMax) * plotHeight;
-        }
-
-        function drawPoint(sample) {
-          if (!sample || !Number.isInteger(sample.seq) || !Number.isFinite(sample.rtt) || sample.rtt < 0) return;
-          const x = xFor(sample.seq);
-          const y = yFor(sample.rtt);
-          ctx.fillRect(x - 1, y - 1, 2, 2);
-        }
-
-        if (metrics.changed || chart.needsFullRedraw) {
-          ctx.clearRect(0, 0, w, h);
-          ctx.strokeStyle = chart.theme.grid;
-          ctx.fillStyle = chart.theme.label;
-          ctx.lineWidth = 1;
-          ctx.font = uiFont("10px");
-          ctx.textAlign = "right";
-          ctx.setLineDash([2, 2]);
-          [50, 100, 200, 500, 1000].forEach(function(value) {
-            if (value >= chart.scaleMax) return;
-            const y = yFor(value);
-            ctx.beginPath();
-            ctx.moveTo(padding.left, y);
-            ctx.lineTo(w - padding.right, y);
-            ctx.stroke();
-            ctx.fillText(value + "ms", padding.left - 5, y + 3);
-          });
-          ctx.setLineDash([]);
-          ctx.fillText(chart.scaleMax + "ms", padding.left - 5, padding.top + 3);
-          ctx.fillStyle = chart.theme.label;
-          chart.samples.forEach(drawPoint);
-          chart.needsFullRedraw = false;
-        } else {
-          ctx.fillStyle = chart.theme.label;
-          chart.pending.forEach(drawPoint);
-        }
-        chart.pending.length = 0;
-      }
-
-      function flush() {
+      function flush(now) {
         frame = null;
         if (disposed) return;
-        charts.forEach(drawFrame);
+        updateThresholds(now || performance.now());
+        Object.values(charts).forEach(paintStabilityChart);
       }
 
       function schedule() {
@@ -4358,20 +4635,24 @@
 
       function push(direction, sample) {
         if (disposed) return;
-        const chart = charts.get(direction === "up" ? "stUpRttChart" : "stDownRttChart");
-        if (!chart || !sample || !Number.isFinite(sample.rtt)) return;
+        const chart = charts[direction === "up" ? "up" : "down"];
+        if (!chart || !drawableStabilitySample(chart, sample)) return;
         chart.samples.push(sample);
-        chart.pending.push(sample);
-        const scale = nextScale(chart.scaleMax, sample.rtt);
-        if (scale !== chart.scaleMax) {
-          chart.scaleMax = scale;
-          chart.needsFullRedraw = true;
+        addStabilitySample(chart, sample);
+        histograms[chart.up ? "up" : "down"].add(sample.rtt);
+        const scale = stabilityScale(sample.rtt);
+        if (scale > chart.scaleMax) {
+          Object.values(charts).forEach(function(other) {
+            other.scaleMax = scale;
+            other.needsFullRedraw = true;
+          });
         }
         schedule();
       }
 
       function resize() {
-        charts.forEach(function(chart) { chart.needsFullRedraw = true; });
+        Object.values(charts).forEach(layoutStabilityChart);
+        Object.values(charts).slice(0, 1).forEach(updateStabilityNote);
         schedule();
       }
 
@@ -4380,150 +4661,67 @@
         disposed = true;
         if (frame != null) window.cancelAnimationFrame(frame);
         frame = null;
-        charts.forEach(function(chart) {
+        Object.values(charts).forEach(function(chart) {
           const state = stabilityCanvasState.get(chart.canvas);
-          if (state && state.liveRender === chart) state.liveRender = null;
+          if (state && state.live === api) state.live = null;
         });
       }
 
-      const api = Object.freeze({ push, resize, dispose });
-      charts.forEach(function(chart) { chart.owner = api; });
+      const api = Object.freeze({ push, resize, dispose, schedule, charts });
+      Object.keys(STABILITY_CHART_IDS).forEach(function(direction) {
+        const canvas = $(STABILITY_CHART_IDS[direction]);
+        if (!canvas) return;
+        charts[direction] = createStabilityChart(canvas, planned);
+        histograms[direction] = createRttHistogram();
+        stabilityCanvasState.set(canvas, { chart: charts[direction], live: api, redrawFrame: null });
+      });
+      resize();
       flush();
       return api;
     }
 
     function installStabilityCanvasObservers() {
+      const canvases = document.querySelectorAll(".stability-canvas-chart");
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function() {
+        canvases.forEach(function(canvas) { invalidateStabilityChart(canvas, true); });
+      });
       if (typeof ResizeObserver !== "function") return;
-      document.querySelectorAll(".stability-canvas-chart").forEach(function(canvas) {
+      canvases.forEach(function(canvas) {
         if (canvas.__stabilityResizeObserver) return;
+        // Size is read here, not on every frame, so live painting never forces layout.
         const observer = new ResizeObserver(function() {
-          if (!syncStabilityCanvas(canvas).changed) return;
           const state = stabilityCanvasState.get(canvas);
-          if (state && state.liveRender && state.liveRender.owner) state.liveRender.owner.resize();
-          else scheduleStabilityCanvasRedraw(canvas);
+          if (!state || !canvas.clientWidth) return;
+          if (state.live) state.live.resize();
+          else invalidateStabilityChart(canvas, false);
         });
         observer.observe(canvas);
         canvas.__stabilityResizeObserver = observer;
       });
     }
 
-    function drawStabilityRttChart(containerId, samples, baseline, threshold, xTotal, severeThreshold) {
+    function drawStabilityRttChart(containerId, samples, baseline, threshold, xTotal, severeThreshold, options) {
       const canvas = $(containerId);
       if (!canvas) return;
-      let state = stabilityCanvasState.get(canvas);
-      if (!state) {
-        state = {};
-        stabilityCanvasState.set(canvas, state);
-      }
-      state.render = {
-        containerId: containerId,
-        samples: samples ? samples.slice() : [],
-        baseline: baseline,
-        threshold: threshold,
-        xTotal: xTotal,
-        severeThreshold: severeThreshold
-      };
-      state.liveRender = null;
-      const ctx = canvas.getContext("2d");
-      const theme = {
-        grid: uiColor("--chart-grid", "#e5e5ea"),
-        label: uiColor("--chart-label", "#6e6e73"),
-        baseline: uiColor("--chart-baseline", "#5682c1"),
-        spike: uiColor("--chart-spike", "#ddae7c"),
-        severe: uiColor("--chart-severe", "#ce7367"),
-        halo: uiColor("--surface-sunken", "#f2f2f4"),
-      };
-      const metrics = syncStabilityCanvas(canvas);
-      const w = metrics.width;
-      const h = metrics.height;
-      const dpr = metrics.dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      if (!samples || !samples.length) return;
-
-      const padding = { top: 15, right: 10, bottom: 20, left: 35 };
-
-      const rtts = [];
-      for (var i = 0; i < samples.length; i++) { if (Number.isFinite(samples[i].rtt) && samples[i].rtt >= 0) rtts.push(samples[i].rtt); }
-      var maxRtt = 0;
-      for (var i = 0; i < rtts.length; i++) { if (rtts[i] > maxRtt) maxRtt = rtts[i]; }
-      if (threshold > maxRtt) maxRtt = threshold;
-      if ((severeThreshold || 150) > maxRtt) maxRtt = severeThreshold || 150;
-      if (100 > maxRtt) maxRtt = 100;
-      maxRtt *= 1.15;
-
-      var getX = function(seq, total) { return padding.left + (seq / Math.max(1, total - 1)) * (w - padding.left - padding.right); };
-      var getY = function(rtt) { return padding.top + (1 - (rtt - 0) / (maxRtt - 0)) * (h - padding.top - padding.bottom); };
-
-      var maxSeq = 0;
-      for (var i = 0; i < samples.length; i++) { if (samples[i].seq > maxSeq) maxSeq = samples[i].seq; }
-      var totalPackets = xTotal || maxSeq + 1;
-      ctx.fillStyle = theme.label;
-      ctx.font = uiFont("10px");
-      ctx.textAlign = "center";
-      ctx.fillText("Probe sequence (0–" + Math.max(0, totalPackets - 1) + ")", w / 2, h - 4);
-
-      ctx.strokeStyle = theme.grid;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 2]);
-      var gridLines = [50, 100, 150, 200];
-      for (var g = 0; g < gridLines.length; g++) {
-        var val = gridLines[g];
-        if (val < maxRtt) {
-          var y = getY(val);
-          ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(w - padding.right, y); ctx.stroke();
-          ctx.fillStyle = theme.label;
-          ctx.font = uiFont("10px");
-          ctx.textAlign = "right";
-          ctx.fillText(val + "ms", padding.left - 5, y + 3);
-        }
-      }
-      ctx.setLineDash([]);
-
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1;
-      // Reference lines are drawn first; their labels are placed after the
-      // samples so dots never cover them, and nudged apart when lines are close.
-      var refLabels = [];
-      [[baseline, theme.baseline, "P50"], [threshold, theme.spike, "Spike"], [severeThreshold, theme.severe, "Severe"]].forEach(function(ref) {
-        if (!ref[0]) return;
-        var yRef = getY(ref[0]);
-        ctx.strokeStyle = ref[1];
-        ctx.beginPath(); ctx.moveTo(padding.left, yRef); ctx.lineTo(w - padding.right, yRef); ctx.stroke();
-        refLabels.push({ y: yRef - 3, color: ref[1], text: ref[2] + ": " + ref[0].toFixed(1) + "ms" });
+      const previous = stabilityCanvasState.get(canvas);
+      if (previous && previous.redrawFrame != null) window.cancelAnimationFrame(previous.redrawFrame);
+      let lastSeq = 0;
+      let peak = Math.max(threshold || 0, severeThreshold || 0);
+      (samples || []).forEach(function(sample) {
+        if (sample.seq > lastSeq) lastSeq = sample.seq;
+        if (sample.rtt > peak) peak = sample.rtt;
       });
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = theme.label;
-      for (var i = 0; i < samples.length; i++) {
-        var s = samples[i];
-        var x = getX(s.seq, totalPackets);
-        var y = getY(s.rtt);
-        if (severeThreshold && s.rtt >= severeThreshold) ctx.fillStyle = theme.severe;
-        else if (s.rtt >= threshold) ctx.fillStyle = theme.spike;
-        else ctx.fillStyle = theme.label;
-        ctx.beginPath();
-        ctx.arc(x, y, 2, 0, 6.2832);
-        ctx.fill();
-      }
-      refLabels.sort(function(a, b) { return b.y - a.y; });
-      for (var r = 0; r < refLabels.length; r++) {
-        if (r > 0) refLabels[r].y = Math.min(refLabels[r].y, refLabels[r - 1].y - 12);
-        refLabels[r].y = Math.max(refLabels[r].y, padding.top - 4 + 12 * (refLabels.length - 1 - r));
-      }
-      for (var r2 = refLabels.length - 1; r2 > 0; r2--) {
-        if (refLabels[r2 - 1].y < refLabels[r2].y + 12) refLabels[r2 - 1].y = refLabels[r2].y + 12;
-      }
-      ctx.font = "700 " + uiFont("10px");
-      ctx.textAlign = "right";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = theme.halo;
-      refLabels.forEach(function(label) {
-        ctx.strokeText(label.text, w - padding.right - 5, label.y);
-        ctx.fillStyle = label.color;
-        ctx.fillText(label.text, w - padding.right - 5, label.y);
-      });
+      const chart = createStabilityChart(canvas, xTotal || lastSeq + 1);
+      chart.samples = (samples || []).filter(function(sample) { return drawableStabilitySample(chart, sample); });
+      chart.missing = ((options && options.missing) || []).filter(function(seq) { return seq < chart.planned; });
+      chart.scaleMax = (options && options.scaleMax) || stabilityScale(peak);
+      chart.baseline = baseline;
+      chart.threshold = threshold;
+      chart.severeThreshold = severeThreshold;
+      stabilityCanvasState.set(canvas, { chart: chart, live: null, redrawFrame: null });
+      layoutStabilityChart(chart);
+      paintStabilityChart(chart);
+      updateStabilityNote(chart);
     }
 
     function drawStabilityLossDensity(containerId, totalSent, receivedSeqs, segments) {
@@ -4642,12 +4840,17 @@
     function applyLiveStabilityAnalysis(analysis, planned, snapshot) {
       updateStabilityStats("up", analysis.upSpikes, analysis.upLoss, planned, analysis.upRttSeqs, snapshot);
       updateStabilityStats("down", analysis.downSpikes, analysis.downLoss, planned, analysis.downRttSeqs, snapshot);
+      // Both directions use one scale, so equal RTTs have equal stems.
+      const scaleMax = stabilityScale(Math.max(
+        stabilityChartPeak(analysis.upSpikes), stabilityChartPeak(analysis.downSpikes)));
       if (analysis.upSpikes) {
-        drawStabilityRttChart("stUpRttChart", analysis.upRttSeqs, analysis.upSpikes.baseline, analysis.upSpikes.threshold, planned, analysis.upSpikes.severeThreshold);
+        drawStabilityRttChart("stUpRttChart", analysis.upRttSeqs, analysis.upSpikes.baseline, analysis.upSpikes.threshold, planned, analysis.upSpikes.severeThreshold,
+          { scaleMax: scaleMax, missing: missingSeqs(analysis.upSent, analysis.upSeen) });
       }
       drawStabilityLossDensity("stUpDensityChart", analysis.upSent, analysis.upSeen, 100);
       if (analysis.downSpikes) {
-        drawStabilityRttChart("stDownRttChart", analysis.downRttSeqs, analysis.downSpikes.baseline, analysis.downSpikes.threshold, planned, analysis.downSpikes.severeThreshold);
+        drawStabilityRttChart("stDownRttChart", analysis.downRttSeqs, analysis.downSpikes.baseline, analysis.downSpikes.threshold, planned, analysis.downSpikes.severeThreshold,
+          { scaleMax: scaleMax, missing: missingSeqs(analysis.downSent, analysis.downSeen) });
       }
       drawStabilityLossDensity("stDownDensityChart", analysis.downSent, analysis.downSeen, 100);
     }
@@ -4877,6 +5080,7 @@
       ["stUpRttChart", "stDownRttChart"].forEach(function(id) {
         var c = $(id); if (c) { var ctx = c.getContext("2d"); ctx.clearRect(0, 0, c.width, c.height); }
       });
+      $("stTimelineNote").textContent = "";
       $("stUpDensityChart").innerHTML = "";
       $("stDownDensityChart").innerHTML = "";
 
@@ -5053,7 +5257,9 @@
       window.__speedtestTestHooks = {
         drawStabilityRttChart: drawStabilityRttChart,
         createLiveStabilityRttRenderer: createLiveStabilityRttRenderer,
-        clearStabilityCanvasRenderCache: clearStabilityCanvasRenderCache
+        clearStabilityCanvasRenderCache: clearStabilityCanvasRenderCache,
+        analyzeLagSpikes: analyzeLagSpikes,
+        stabilityChart: function(id) { return (stabilityCanvasState.get($(id)) || {}).chart || null; }
       };
     } else if (protocolTestMode) {
       async function runAttemptRaceForTest(definitions) {
