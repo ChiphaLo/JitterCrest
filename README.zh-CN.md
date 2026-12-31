@@ -109,7 +109,7 @@ v_k = \frac{8\,\Delta B_k}{10^{6}\,\Delta t_k},\qquad
 \bar v = \frac{8\sum_i B_i\,o_i/\Delta t_i}{10^{6}\sum_i o_i}
 ```
 
-端到端速率包含预热阶段：$v_{\mathrm{e2e}} = 8 B_{\mathrm{total}} / \big(10^{6} (t_{\mathrm{end}} - t_0)\big)$。多连接测试把所有连接的字节累加到同一个计数。
+端到端速率包含预热阶段： $v_{\mathrm{e2e}} = 8 B_{\mathrm{total}} / \big(10^{6} (t_{\mathrm{end}} - t_0)\big)$。多连接测试把所有连接的字节累加到同一个计数。
 
 ### RTT 与抖动
 
@@ -126,7 +126,7 @@ J_{\mathrm{MAD}} = 1.4826\cdot P_{50}\big(\left| r_i - P_{50} \right|\big),\qqua
 J_{\Delta} = \frac{1}{n-1}\sum_{i=2}^{n} \left| r_i - r_{i-1} \right|
 ```
 
-$J_{\mathrm{MAD}}$ 是稳健抖动，在正态噪声下与标准差同尺度；$J_{\Delta}$ 是相邻样本的平均变化量。页面同时给出最小值、平均值、最大值、P95 和 P99。
+$J_{\mathrm{MAD}}$ 是稳健抖动，在正态噪声下与标准差同尺度； $J_{\Delta}$ 是相邻样本的平均变化量。页面同时给出最小值、平均值、最大值、P95 和 P99。
 
 ### 稳定性测试
 
@@ -138,7 +138,7 @@ L_{\mathrm{eq}} = \frac{N_{\mathrm{missing}} + N_{r>200\,\mathrm{ms}}}{N},\qquad
 O = \frac{N_{\mathrm{reordered}}}{N}
 ```
 
-- **迟到**：$r > 100\ \mathrm{ms}$ 的包。缺失的包和 $r > 200\ \mathrm{ms}$ 的包视为等效丢包；连续 $k$ 个等效丢包序号构成一段突发，持续 $k\tau$。
+- **迟到**： $r > 100\ \mathrm{ms}$ 的包。缺失的包和 $r > 200\ \mathrm{ms}$ 的包视为等效丢包；连续 $k$ 个等效丢包序号构成一段突发，持续 $k\tau$。
 - **乱序**：在更大序号之后才到达的包。
 - **本机延迟**：浏览器处理函数距上次执行的间隔超过 $\max(50\ \mathrm{ms},\ 8\tau)$，且 8 ms 内集中处理了至少 3 个包，则标记为本机延迟，单独统计并从网络等效丢包中扣除。
 
