@@ -512,7 +512,7 @@
           <div class="stability-body" id="stabilityResults" style="display: none;">
             <div class="stability-timeline">
               <div class="stability-timeline-header">
-                <h3>RTT timeline</h3>
+                <h3>RTT timeline (ms)</h3>
                 <div class="stability-legend">
                   <span class="up"><i></i>Upload</span>
                   <span class="down"><i></i>Download</span>
@@ -4347,8 +4347,8 @@
       if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       const previous = chart.layout;
       if (previous && previous.width === width && previous.height === height && previous.dpr === dpr) return;
-      const left = 38;
-      const right = width - 58;
+      const left = 34;
+      const right = width - 66;
       const plotWidth = Math.max(STABILITY_MIN_PITCH, right - left);
       const count = Math.min(chart.planned, Math.max(1, Math.floor(plotWidth / STABILITY_MIN_PITCH)));
       const edges = new Float64Array(count + 1);
@@ -4435,7 +4435,7 @@
         ctx.font = theme.font;
         ctx.textAlign = "right";
         ctx.fillStyle = theme.label;
-        grid.forEach(function(value) { ctx.fillText(value + " ms", layout.left - 6, yFor(value) + 3); });
+        grid.forEach(function(value) { ctx.fillText(value, layout.left - 6, yFor(value) + 3); });
         if (!chart.up) {
           ctx.textAlign = "center";
           ctx.fillText("Probe sequence (0–" + (chart.planned - 1) + ")", (layout.left + layout.right) / 2, layout.height - 4);
