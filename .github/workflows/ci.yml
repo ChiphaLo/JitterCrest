@@ -97,6 +97,9 @@ jobs:
       - name: Frontend statistics
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 cpp/tests/frontend_statistics_contract.py --cpp "$UI" --output "$REPORTS/frontend-statistics.json"
+      - name: Stability chart at 200 packets per second
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 cpp/tests/stability_chart_contract.py --cpp "$UI" --output "$REPORTS/stability-chart.json" --screenshots "$REPORTS/stability-chart"
       - name: Resource harness watchdog
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 cpp/tests/test_rtc_resource_watchdog.py
